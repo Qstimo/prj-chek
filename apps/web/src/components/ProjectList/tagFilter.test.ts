@@ -1,7 +1,7 @@
 import { ProjectLifecycle, type ProjectListItem, type Tag } from '@cairn/shared';
 import { describe, expect, it } from 'vitest';
 
-import { collectTagFacets, filterByTags, toggleTag } from './tagFilter';
+import { collectTagFacets, filterByTags, switchTag } from './tagFilter';
 
 const WEB: Tag = { id: 't1', slug: 'web', label: 'Web' };
 const PRODUCT: Tag = { id: 't2', slug: 'product', label: 'Product' };
@@ -83,9 +83,19 @@ describe('filterByTags', () => {
   });
 });
 
-describe('toggleTag', () => {
-  it('добавляет невыбранный и убирает выбранный', () => {
-    expect(toggleTag(['web'], 'product')).toEqual(['web', 'product']);
-    expect(toggleTag(['web', 'product'], 'web')).toEqual(['product']);
+describe('switchTag', () => {
+  it('выбирает первый тег', () => {
+    expect(switchTag([], 'web')).toEqual(['web']);
+  });
+
+  it('переключает на другой тег, а не пересекает', () => {
+    // Щелчок по другому чипу заменяет выбор: пересечение на живых данных
+    // читалось как «фильтр не работает» — список либо не менялся, либо
+    // опустел.
+    expect(switchTag(['web'], 'product')).toEqual(['product']);
+  });
+
+  it('повторный щелчок по выбранному снимает отбор', () => {
+    expect(switchTag(['web'], 'web')).toEqual([]);
   });
 });

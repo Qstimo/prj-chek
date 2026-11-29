@@ -7,19 +7,20 @@ interface IProps {
   facets: TagFacet[];
   /** Выбранные теги — формы сопоставления, не названия. */
   selected: string[];
-  onToggle: (slug: string) => void;
+  onSwitch: (slug: string) => void;
   onReset: () => void;
 }
 
 /**
  * Полоса фильтра по тегам.
  *
- * Кнопки-переключатели, а не селект: выбранных бывает несколько, и
- * видимое состояние «что сейчас отобрано» важнее компактности. Рядом с
- * каждым тегом — сколько проектов им помечено: кнопка, которая ничего
- * не отберёт, обязана это показывать до щелчка.
+ * Кнопки-переключатели, а не селект: видимое состояние «что сейчас
+ * отобрано» важнее компактности, а выбор переключается одним щелчком —
+ * другой тег заменяет прежний, повторный щелчок по выбранному снимает.
+ * Рядом с каждым тегом — сколько проектов им помечено: кнопка, которая
+ * ничего не отберёт, обязана это показывать до щелчка.
  */
-export function TagFilterBar({ facets, selected, onToggle, onReset }: IProps) {
+export function TagFilterBar({ facets, selected, onSwitch, onReset }: IProps) {
   if (facets.length === 0) {
     return null;
   }
@@ -43,7 +44,7 @@ export function TagFilterBar({ facets, selected, onToggle, onReset }: IProps) {
             key={facet.slug}
             type="button"
             aria-pressed={isOn}
-            onClick={() => onToggle(facet.slug)}
+            onClick={() => onSwitch(facet.slug)}
             className={chipClass(isOn)}
           >
             {facet.label}

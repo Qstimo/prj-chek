@@ -56,6 +56,7 @@ vi.mock('next/navigation', async () => {
 
 const WEB: Tag = { id: 't1', slug: 'web', label: 'Web' };
 const PRODUCT: Tag = { id: 't2', slug: 'product', label: 'Product' };
+const INNER: Tag = { id: 't3', slug: 'внутренний', label: 'Внутренний' };
 
 /** Строка сводки. */
 function item(name: string, tags: Tag[] = []): ProjectListItem {
@@ -203,12 +204,66 @@ describe('ProjectList', () => {
       expect(screen.queryByText('Бот')).not.toBeInTheDocument();
     });
 
+    it('щелчок по другому тегу переключает выбор, а не пересекает', async () => {
+      // Прежнее поведение — пересечение — на живых данных читалось как
+      // «фильтр не работает»: второй тег либо не менял список, либо опустял
+      // его. Теперь щелчок заменяет выбор.
+      const user = userEvent.setup();
+      render(<ProjectList projects={[item('Касса', [WEB]), item('Витрина', [PRODUCT])]} />);
+
+      await user.click(screen.getByRole('button', { name: /^Web/ }));
+      expect(screen.getByText('Касса')).toBeInTheDocument();
+      expect(screen.queryByText('Витрина')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /^Product/ }));
+
+      expect(screen.getByText('Витрина')).toBeInTheDocument();
+      expect(screen.queryByText('Касса')).not.toBeInTheDocument();
+      expect(address.params.getAll('tag')).toEqual(['product']);
+    });
+
     it('два тега отбирают пересечение', () => {
+      // Так читается ссылка, собранная руками с несколькими `?tag=`: адрес —
+      // источник правды, и набор из него фильтруется как раньше. Ручка ввода
+      // (клик по чипу) такой адрес больше не пишет — она переключает.
       setQuery('tag=web&tag=product');
       render(<ProjectList projects={[item('Касса', [WEB]), item('Витрина', [WEB, PRODUCT])]} />);
 
       expect(screen.getByText('Витрина')).toBeInTheDocument();
       expect(screen.queryByText('Касса')).not.toBeInTheDocument();
+    });
+
+    it('из multi-ссылки щелчок по выбранному снимает весь отбор', async () => {
+      // Ручка ввода пишет один тег, но адрес читается как есть: попав на
+      // multi-ссылку, человек видит два нажатых чипа — и снятие обязано
+      // унести оба, а не отщёлкивать по одному, будто выбор набирался
+      // щелчками.
+      const user = userEvent.setup();
+      setQuery('tag=web&tag=product');
+      render(<ProjectList projects={[item('Касса', [WEB]), item('Витрина', [PRODUCT])]} />);
+
+      await user.click(screen.getByRole('button', { name: /^Web/ }));
+
+      expect(address.params.getAll('tag')).toEqual([]);
+      expect(screen.getByText('Касса')).toBeInTheDocument();
+      expect(screen.getByText('Витрина')).toBeInTheDocument();
+    });
+
+    it('из multi-ссылки щелчок по третьему тегу переключает на один', async () => {
+      const user = userEvent.setup();
+      setQuery('tag=web&tag=product');
+      render(
+        <ProjectList
+          projects={[item('Касса', [WEB]), item('Витрина', [PRODUCT]), item('Скрипт', [INNER])]}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: /^Внутренний/ }));
+
+      expect(address.params.getAll('tag')).toEqual(['внутренний']);
+      expect(screen.getByText('Скрипт')).toBeInTheDocument();
+      expect(screen.queryByText('Касса')).not.toBeInTheDocument();
+      expect(screen.queryByText('Витрина')).not.toBeInTheDocument();
     });
 
     it('выбранный тег не исчезает из полосы фильтра', async () => {
