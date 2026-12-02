@@ -33,6 +33,9 @@ function draftOf(tasks: SummaryTask[], platforms: Platform[]): IDraftTask[] {
     title: task.title,
     isFromModel: task.origin === SummaryTaskOrigin.Model,
     url: task.url ?? '',
+    // Выдержка переносится как есть: она не редактируется, и её пустота
+    // уже объяснена контрактом.
+    sourceQuote: task.sourceQuote,
     platformIds: task.platformIds.filter((platformId) => known.has(platformId)),
   }));
 }
@@ -182,8 +185,12 @@ export function SummaryTaskEditor({
     nextKey.current += 1;
     const key = `new-${nextKey.current}`;
 
-    // Без `id` и без метки модели: строку набирает человек.
-    update([...draft, { key, title: '', isFromModel: false, url: '', platformIds: [] }]);
+    // Без `id` и без метки модели: строку набирает человек, и участка
+    // текста за ней не стоит.
+    update([
+      ...draft,
+      { key, title: '', isFromModel: false, url: '', platformIds: [], sourceQuote: null },
+    ]);
     setFocusKey(key);
   }
 

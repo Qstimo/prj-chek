@@ -187,12 +187,40 @@ describe('адаптер OpenAI-совместимого API', () => {
     expect(JSON.stringify(bodyOf(fetchMock))).not.toContain('b1g…');
   });
 
-  it('отдаёт формулировки и число отброшенного', async () => {
+  it('отдаёт формулировки, выдержки и число отброшенного', async () => {
     okWith('{"tasks":["раз","раз","два"]}');
 
     expect(await suggester({ maxTasks: 1 }).suggest('текст', signal())).toEqual({
-      tasks: [{ title: 'раз' }],
+      tasks: [{ title: 'раз', sourceQuote: null }],
       dropped: 2,
+    });
+  });
+
+  it('системная инструкция просит формулировку и выдержку из текста', () => {
+    // Выдержка — часть контракта с моделью: без строчки в инструкции
+    // «quote» не приехал бы вовсе, и участок текста у задачи появился бы
+    // только у редких догадливых узлов.
+    expect(SYSTEM_PROMPT).toContain('"quote"');
+    expect(SYSTEM_PROMPT).toContain('{"tasks":[{"title":"формулировка"');
+  });
+
+  it('выдержка, совпадающая с текстом, доезжает до задачи', async () => {
+    okWith('{"tasks":[{"title":"Сделать к пятнице","quote":"нужно сделать к пятнице"}]}');
+
+    expect(await suggester().suggest('нужно сделать к пятнице', signal())).toEqual({
+      tasks: [{ title: 'Сделать к пятнице', sourceQuote: 'нужно сделать к пятнице' }],
+      dropped: 0,
+    });
+  });
+
+  it('выдержка не из присланного текста становится пустой', async () => {
+    // Проверка вхождения — единственный способ не принять выдуманный
+    // «участок»: задача при этом остаётся.
+    okWith('{"tasks":[{"title":"Сделать","quote":"этого в тексте не было"}]}');
+
+    expect(await suggester().suggest('обсудили сроки', signal())).toEqual({
+      tasks: [{ title: 'Сделать', sourceQuote: null }],
+      dropped: 0,
     });
   });
 

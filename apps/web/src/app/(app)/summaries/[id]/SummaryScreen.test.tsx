@@ -77,6 +77,7 @@ const ACTIVE_TASK = {
   releasedVersionLabel: null,
   url: null,
   platformIds: [],
+  sourceQuote: null,
 };
 
 const ARCHIVED_TASK = {
@@ -532,6 +533,7 @@ describe('экран саммари', () => {
             releasedVersionLabel: null,
             url: null,
             platformIds: [],
+            sourceQuote: null,
           },
         ],
       },

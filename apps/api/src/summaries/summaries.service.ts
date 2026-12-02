@@ -410,7 +410,9 @@ export class SummariesService implements OnModuleDestroy {
           tx,
           projectId,
           summaryId,
-          result.tasks.map((task) => task.title),
+          // Задачи целиком: формулировка и проверенная выдержка. Разбор
+          // уже отверг выдуманные «участки», второй проверки не нужно.
+          result.tasks,
           {
             name: suggester.placement,
             model: suggester.model,

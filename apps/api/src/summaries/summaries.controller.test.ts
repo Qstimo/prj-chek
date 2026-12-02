@@ -87,7 +87,10 @@ describe('HTTP: саммари проекта', () => {
     const agent = await fixture.signIn();
     const created = await agent.post(base()).send(SUMMARY_BODY).expect(201);
     const path = `${base()}/${created.body.id}`;
-    fixture.suggester.suggest.mockResolvedValue({ tasks: [{ title: 'Задача' }], dropped: 5 });
+    fixture.suggester.suggest.mockResolvedValue({
+      tasks: [{ title: 'Задача', sourceQuote: null }],
+      dropped: 5,
+    });
     const suggested = await agent.post(`${path}/tasks/suggest`).expect(200);
     expect(suggested.body.suggester.dropped).toBe(5);
     const reloaded = await agent.get(path).expect(200);

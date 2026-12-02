@@ -23,6 +23,7 @@ const TASK_A: SummaryTask = {
   releasedVersionLabel: null,
   url: null,
   platformIds: [],
+  sourceQuote: null,
 };
 
 const TASK_B: SummaryTask = {
@@ -35,6 +36,7 @@ const TASK_B: SummaryTask = {
   releasedVersionLabel: null,
   url: null,
   platformIds: [],
+  sourceQuote: null,
 };
 
 const API: Platform = {
@@ -603,5 +605,100 @@ describe('ссылка и теги в карточке', () => {
     expect(onSave).toHaveBeenCalledWith({
       tasks: [{ id: TASK_A.id, title: `${TASK_A.title}!`, url: null, platformIds: [] }],
     });
+  });
+});
+
+describe('участок текста у задачи', () => {
+  /** Модельная строка с выдержкой: от неё отталкиваются точечные проверки. */
+  const QUOTED_TASK: SummaryTask = {
+    ...TASK_A,
+    origin: SummaryTaskOrigin.Model,
+    sourceQuote: 'нужно сделать к пятнице',
+  };
+
+  it('клик показывает выдержку, повторный — прячет', async () => {
+    // Выдержка — уточнение к формулировке: скрыта по умолчанию и
+    // раскрывается, когда нужно свериться с текстом созвона.
+    render(<SummaryTaskEditor tasks={[QUOTED_TASK]} platforms={[]} onSave={vi.fn()} />);
+
+    expect(screen.queryByText('нужно сделать к пятнице')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+
+    expect(screen.getByText('нужно сделать к пятнице')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Скрыть' }));
+
+    expect(screen.queryByText('нужно сделать к пятнице')).not.toBeInTheDocument();
+  });
+
+  it('у задачи от человека кнопки нет вовсе', () => {
+    // У строки, набранной человеком, участка текста не бывает: кнопку
+    // рисовать не для чего.
+    render(<SummaryTaskEditor tasks={[TASK_A]} platforms={[]} onSave={vi.fn()} />);
+
+    expect(
+      screen.queryByRole('button', { name: 'Участок текста' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('у модельной без выдержки кнопки нет', () => {
+    // Модель не назвала участок, совпадающий с текстом: показывать
+    // нечего, и пустая кнопка обещала бы то, чего нет.
+    render(
+      <SummaryTaskEditor
+        tasks={[{ ...TASK_A, origin: SummaryTaskOrigin.Model, sourceQuote: null }]}
+        platforms={[]}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Участок текста' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('выдержка выводится значением, а не разметкой', async () => {
+    // Вывод модели недоверен: выдержка проходит тем же правилом, что
+    // формулировка — без Markdown и dangerouslySetInnerHTML.
+    render(
+      <SummaryTaskEditor
+        tasks={[{ ...QUOTED_TASK, sourceQuote: '<b>жирно</b>' }]}
+        platforms={[]}
+        onSave={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+
+    expect(screen.getByText('<b>жирно</b>')).toBeInTheDocument();
+    expect(document.querySelector('b')).toBeNull();
+  });
+
+  it('показ выдержки не включает кнопку «Сохранить»', async () => {
+    // Выдержка не редактируется и не уезжает: правки в ней не бывает,
+    // и несохранённым показывать её — врать про состояние черновика.
+    render(<SummaryTaskEditor tasks={[QUOTED_TASK]} platforms={[]} onSave={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+  });
+
+  it('длинный безпробельный токен в выдержке переносится, а не вываливается', async () => {
+    // Карточка — не горизонтальная простыня: перенос по любому символу,
+    // той же конвенцией Tailwind, что у формулировки чекпоинта.
+    const token = 'д'.repeat(300);
+    render(
+      <SummaryTaskEditor
+        tasks={[{ ...QUOTED_TASK, sourceQuote: token }]}
+        platforms={[]}
+        onSave={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+
+    expect(screen.getByText(token).className).toMatch(/overflow-wrap:anywhere/);
   });
 });

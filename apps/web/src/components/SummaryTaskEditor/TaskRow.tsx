@@ -1,7 +1,7 @@
 'use client';
 
 import { MAX_SUMMARY_TASK_TITLE } from '@cairn/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { TaskDetails } from './TaskDetails';
 import { EDITOR_TEXTS } from './constants';
@@ -20,11 +20,16 @@ import type { IRowProps } from './types';
  * Формулировка живёт в поле ввода и выводится значением, а не
  * разметкой: вывод модели недоверен, и ни Markdown-рендера, ни
  * `dangerouslySetInnerHTML` здесь быть не должно (дизайн, раздел 5.6).
+ * Выдержка — тем же правилом: значением.
  *
  * Предел длины держит само поле: `400` от zod пришёл бы с кодом, которого
  * карта отказов не знает, и человек увидел бы общее сообщение сервера
  * вместо объяснения. Обрезание моделью (`MAX_TASK_TITLE` в разборе
  * ответа) этого не заменяет — руками дописать длиннее можно.
+ *
+ * Выдержка показывается только здесь: архив и уехавшие списки её не
+ * показывают вовсе — просьба была про момент формирования, а не про
+ * память о нём.
  */
 export function TaskRow({
   task,
@@ -42,6 +47,9 @@ export function TaskRow({
   onRemove,
 }: IRowProps) {
   const field = useRef<HTMLTextAreaElement>(null);
+  // Выдержка скрыта по умолчанию: она уточнение к формулировке, а не
+  // сама формулировка, и раскрывают её, когда нужно свериться с текстом.
+  const [isQuoteOpen, setIsQuoteOpen] = useState(false);
 
   useEffect(() => {
     if (shouldFocus) {
@@ -107,6 +115,29 @@ export function TaskRow({
 
       {task.isFromModel && (
         <p className="text-xs text-muted-foreground">{EDITOR_TEXTS.modelMark}</p>
+      )}
+
+      {task.isFromModel && task.sourceQuote !== null && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setIsQuoteOpen((isOpen) => !isOpen)}
+            className="rounded-md border border-border px-2 py-1 text-xs"
+          >
+            {isQuoteOpen ? EDITOR_TEXTS.quoteHide : EDITOR_TEXTS.quoteToggle}
+          </button>
+
+          {isQuoteOpen && (
+            // Цитата: левая кайма и приглушённый текст. Значением, без
+            // Markdown и dangerouslySetInnerHTML — выдержка пришла из
+            // вывода модели, и доверять ей разметку нельзя. Перенос по
+            // любому символу: длинный безпробельный токен не имеет
+            // права вываливать карточку вбок.
+            <blockquote className="min-w-0 break-words [overflow-wrap:anywhere] whitespace-pre-wrap border-l-2 border-border pl-3 text-sm text-muted-foreground">
+              {task.sourceQuote}
+            </blockquote>
+          )}
+        </div>
       )}
 
       <TaskDetails

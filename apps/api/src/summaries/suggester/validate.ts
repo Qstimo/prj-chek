@@ -1,6 +1,7 @@
+import { MAX_TASK_SOURCE_QUOTE } from '@cairn/shared';
 import { z } from 'zod';
 
-import type { SuggestResult } from './task-suggester';
+import type { SuggestResult, TaskSuggestion } from './task-suggester';
 
 /**
  * Разбор и чистка вывода модели (дизайн, раздел 5.5).
@@ -13,10 +14,14 @@ import type { SuggestResult } from './task-suggester';
  * вычитывает перед нажатием; худшее последствие строгости — кнопка,
  * которая не работает никогда.
  *
- * Снисходительность не распространяется на **состав**: из вывода берётся
- * только формулировка. Ни адресов, ни тегов платформ, ни идентификаторов,
- * ни обозначения версии — модель не может назвать объект системы, ей
- * нечем (раздел 5.6, пункт 3).
+ * Снисходительность не распространяется на **состав**: из вывода
+ * берётся только формулировка и выдержка — дословный участок
+ * присланного текста. Ни адресов, ни тегов платформ, ни
+ * идентификаторов, ни обозначения версии — модель не может назвать
+ * объект системы, ей нечем (раздел 5.6, пункт 3). Выдержка при этом
+ * обязана реально быть в исходном тексте: проверка вхождения —
+ * единственный способ не принять выдуманный «участок», и негодная
+ * выдержка теряет себя, а не задачу.
  */
 
 /** Предел формулировки: столько принимает чекпоинт роадмапа. */
@@ -36,25 +41,24 @@ export interface ParsedTasks extends SuggestResult {
   isParsed: boolean;
 }
 
-/**
- * Элементы — строки, и только строки.
- *
- * Объект `{ title }` не принимается намеренно: это проще защищать, чем
- * строгий объект с выброшенными лишними полями — нечего «ремонтировать»
- * и невозможно случайно пропустить новое поле, уехавшее в роадмап.
- */
+/** Состав ответа: список, элементы которого разбираются поштучно. */
 const outputSchema = z.object({ tasks: z.array(z.unknown()) });
 
 /** Ведущий маркер списка: модель ставит его, несмотря на запрос JSON. */
 const LIST_MARKER = /^(?:[-*•–—]|\d+[.)])\s+/;
 
 /**
- * Превращает тело ответа модели в список формулировок.
+ * Превращает тело ответа модели в список задач.
  *
  * Пусто — законный итог, а не исключение: решение, что делать с пустым
  * разбором, принимает вызывающий, он же и отвечает отказом.
+ *
+ * Третий параметр — исходный текст саммари: по нему проверяется
+ * вхождение выдержки. У вызывающего он есть всегда — это тот же `text`,
+ * который ушёл в `user`-сообщение, и второй копии текста здесь не
+ * появляется.
  */
-export function tasksOf(raw: string, maxTasks: number): ParsedTasks {
+export function tasksOf(raw: string, maxTasks: number, source: string): ParsedTasks {
   const parsed = outputSchema.safeParse(jsonOf(raw));
 
   if (!parsed.success) {
@@ -62,31 +66,95 @@ export function tasksOf(raw: string, maxTasks: number): ParsedTasks {
   }
 
   const seen = new Set<string>();
-  const titles: string[] = [];
+  const tasks: TaskSuggestion[] = [];
+  // Нормализованный исходный текст нужен проверке вхождения выдержки —
+  // и нормализация **одна на обе стороны**: невидимые символы не запрещены
+  // контрактом текста (U+200B `normalizeSummaryText` пропускает), и
+  // модель, вернувшая дословную выдержку с ними, права. Чистить
+  // выдержку, не чистя текст, значило бы превращать настоящую
+  // выдержку в не найденную.
+  const collapsedSource = collapse(visibleOf(source));
 
   for (const item of parsed.data.tasks) {
-    if (typeof item !== 'string') {
+    const candidate = itemOf(item);
+
+    if (candidate === null) {
       continue;
     }
 
-    const title = cleanTitle(item);
+    const title = cleanTitle(candidate.title);
     const key = title.toLowerCase();
 
-    if (title === '' || seen.has(key) || titles.length >= maxTasks) {
+    if (title === '' || seen.has(key) || tasks.length >= maxTasks) {
       continue;
     }
 
     seen.add(key);
-    titles.push(title);
+    tasks.push({ title, sourceQuote: quoteOf(candidate.quote, collapsedSource) });
   }
 
   return {
-    tasks: titles.map((title) => ({ title })),
+    tasks,
     // Отброшенное называется числом: тихое урезание читалось бы как
-    // «столько и предложили».
-    dropped: parsed.data.tasks.length - titles.length,
+    // «столько и предложили». Негодная выдержка сюда не попадает: она
+    // теряет себя, а не задачу.
+    dropped: parsed.data.tasks.length - tasks.length,
     isParsed: true,
   };
+}
+
+/**
+ * Один элемент списка: строка либо объект `{ title, quote }`.
+ *
+ * Строка — прежняя форма, принятой остаётся навсегда: снисходительность
+ * разбирана ради работающей кнопки, а не ради моды на форму ответа.
+ * Объект принимается при строковой формулировке — выдержка при этом
+ * необязательна, и всё, кроме двух полей, игнорируется: «ремонтировать»
+ * чужой объект значило бы пропустить новое поле, уехавшее в роадмап.
+ */
+function itemOf(item: unknown): { title: string; quote: unknown } | null {
+  if (typeof item === 'string') {
+    return { title: item, quote: undefined };
+  }
+
+  if (item !== null && typeof item === 'object' && typeof (item as { title?: unknown }).title === 'string') {
+    return {
+      title: (item as { title: string }).title,
+      quote: (item as { quote?: unknown }).quote,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Выдержка, если она реально есть в исходном тексте, либо `null`.
+ *
+ * Чистится теми же невидимыми символами и той же свёрткой пробелов, что
+ * и формулировка, а вхождение проверяется **после** свёртки с обеих
+ * сторон — той же нормализацией, что применена к тексту: дословность у
+ * модели получается не всегда, и отказываться из-за лишнего переноса
+ * значило бы терять выдержку всегда.
+ *
+ * `null` — у всякой выдержки, которую в тексте найти не удалось: модель
+ * не имеет права подсунуть выдуманный «участок», но выдумка теряет
+ * выдержку, а не задачу — формулировку человек всё равно вычитывает.
+ */
+function quoteOf(quote: unknown, collapsedSource: string): string | null {
+  if (typeof quote !== 'string') {
+    return null;
+  }
+
+  const cleaned = truncateTo(collapse(visibleOf(quote)), MAX_TASK_SOURCE_QUOTE);
+
+  // Обрезанный кусок — всё ещё кусок исходного текста, поэтому проверка
+  // вхождения пропускает и его: предел не имеет права терять выдержку,
+  // которая нашлась.
+  if (cleaned === '' || !collapsedSource.includes(cleaned)) {
+    return null;
+  }
+
+  return cleaned;
 }
 
 /**
@@ -112,10 +180,17 @@ function jsonOf(raw: string): unknown {
 
 /** Чистит одну формулировку: невидимое, пробелы, маркер, предел длины. */
 function cleanTitle(raw: string): string {
-  const visible = [...raw].map((char) => (isInvisible(char) ? ' ' : char)).join('');
-  const collapsed = visible.replace(/\s+/g, ' ').trim();
+  return truncateTo(collapse(visibleOf(raw)).replace(LIST_MARKER, '').trim(), MAX_TASK_TITLE);
+}
 
-  return truncate(collapsed.replace(LIST_MARKER, '').trim());
+/** Невидимые символы — пробелами: вырезанный разделитель склеивал бы слова. */
+function visibleOf(raw: string): string {
+  return [...raw].map((char) => (isInvisible(char) ? ' ' : char)).join('');
+}
+
+/** Свёртка пробельных символов: `\s+` становится одним пробелом, края чистятся. */
+function collapse(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -150,17 +225,22 @@ function isInvisible(char: string): boolean {
 }
 
 /**
- * Обрезает формулировку до предела чекпоинта по границе слова.
+ * Обрезает по кодовым точкам до заданного предела, по границе слова.
  *
  * Границы слова может не оказаться вовсе — тогда режется по знакам:
- * предел остаётся пределом, иначе отказ пришёл бы из базы.
+ * предел остаётся пределом, иначе отказ пришёл бы из базы. Счёт по
+ * кодовым **точкам**, а не по кодовым единицам: срез по единицам
+ * разрезал бы суррогатную пару эмодзи, и в формулировке или выдержке
+ * оказывался бы одиночный суррогат — байт-мусор при любом кодировании.
  */
-function truncate(title: string): string {
-  if (title.length <= MAX_TASK_TITLE) {
-    return title;
+function truncateTo(text: string, max: number): string {
+  const chars = [...text];
+
+  if (chars.length <= max) {
+    return text;
   }
 
-  const head = title.slice(0, MAX_TASK_TITLE);
+  const head = chars.slice(0, max).join('');
   const boundary = head.lastIndexOf(' ');
 
   return boundary > 0 ? head.slice(0, boundary).trimEnd() : head;
