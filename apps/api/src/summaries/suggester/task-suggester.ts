@@ -1,8 +1,9 @@
 import type { ModelProbeResult, ModelServicePlacement } from '@cairn/shared';
 
-/** Одна предложенная задача. Только формулировка — больше у чекпоинта нет. */
+/** Одна предложенная задача с дословным основанием из текста. */
 export interface TaskSuggestion {
   title: string;
+  sourceQuote?: string;
 }
 
 /** Итог вызова: формулировки и сколько элементов ответа отброшено. */

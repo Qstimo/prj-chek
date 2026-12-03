@@ -30,6 +30,7 @@ import { Drawer, DrawerWidth } from '@/components/Drawer';
 import { Loader } from '@/components/Loader';
 import { SummaryRecording } from '@/components/SummaryRecording';
 import { SummaryText } from '@/components/SummaryText';
+import { SummarySourceContext } from '@/components/SummaryText/TaskSourceActions';
 import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 
 import { SUMMARY_TEXTS, failureMessageOf, releaseBlockedNoteOf, stateBadgesOf } from '../constants';
@@ -81,6 +82,7 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   const updateEntry = useMutationUpdateChronicleEntry(projectId);
   const retryTranscription = useMutationRetryTranscription();
   const [isEditing, setIsEditing] = useState(false);
+  const [selection, setSelection] = useState<{ quote: string; key: number }>();
   const [hasUnsavedTasks, setHasUnsavedTasks] = useState(false);
   // Отмеченные задачи, ждущие панели релиза. Список, а не признак
   // «панель открыта»: в ручку уедет ровно то, что было отмечено в момент
@@ -132,6 +134,10 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   return (
     // Измеренная высота раздаётся вниз переменной: прилипшие слои ниже
     // встают под шапкой, не зная, из чего она сложилась.
+    <SummarySourceContext.Provider value={{
+      text: summary.text,
+      onNavigate: (quote) => setSelection((previous) => ({ quote, key: (previous?.key ?? 0) + 1 })),
+    }}>
     <div
       className="space-y-6"
       style={{ '--summary-header-h': `${headerHeight}px` } as React.CSSProperties}
@@ -166,6 +172,7 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
             <h2 className="text-lg font-medium">{SUMMARY_TEXTS.textHeading}</h2>
             <SummaryText
               text={summary.text}
+              selection={selection}
               chronicleHref={`/projects/${projectId}/chronicle`}
               actions={
                 <button
@@ -293,5 +300,6 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
         />
       </Drawer>
     </div>
+    </SummarySourceContext.Provider>
   );
 }

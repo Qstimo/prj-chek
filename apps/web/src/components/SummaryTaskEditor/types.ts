@@ -9,6 +9,7 @@ import type { Platform, SummaryTask, SummaryTasksReplace } from '@cairn/shared';
  * бы состояние чужого поля.
  */
 export interface IDraftTask {
+  sourceQuote?: string | null;
   key: string;
   id?: string;
   title: string;

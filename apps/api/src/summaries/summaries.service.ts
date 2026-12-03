@@ -7,6 +7,7 @@ import {
   SUMMARY_TEXT_TOO_LONG,
   SummaryTaskOrigin,
   normalizeSummaryText,
+  summarySourceQuoteOf,
   type ProjectMetadata,
   type TaskSuggesterInfo,
   type SummaryRelease,
@@ -395,6 +396,10 @@ export class SummariesService implements OnModuleDestroy {
 
       try {
         result = await suggester.suggest(source.text, controller.signal);
+        result.tasks = result.tasks.map((task) => ({
+          ...task,
+          sourceQuote: summarySourceQuoteOf(source.text, task.sourceQuote ?? task.title),
+        }));
       } catch (cause) {
         await this.recordFailure(subject, projectId, summaryId, suggester, {
           cause,
@@ -410,7 +415,7 @@ export class SummariesService implements OnModuleDestroy {
           tx,
           projectId,
           summaryId,
-          result.tasks.map((task) => task.title),
+          result.tasks,
           {
             name: suggester.placement,
             model: suggester.model,

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { TEXT_TEXTS } from './constants';
 import type { IProps } from './types';
@@ -19,8 +19,16 @@ enum CopyOutcome {
  * от человека и может содержать что угодно, а разметка из него не
  * получается никогда (дизайн, раздел 5.6, пункт 4).
  */
-export function SummaryText({ text, chronicleHref, actions }: IProps) {
+export function SummaryText({ text, chronicleHref, actions, selection }: IProps) {
   const [outcome, setOutcome] = useState<CopyOutcome>();
+  const highlight = useRef<HTMLElement>(null);
+  const start = selection ? text.indexOf(selection.quote) : -1;
+
+  useEffect(() => {
+    if (start < 0) return;
+    highlight.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    highlight.current?.focus({ preventScroll: true });
+  }, [selection, start]);
 
   async function copy(): Promise<void> {
     try {
@@ -56,7 +64,13 @@ export function SummaryText({ text, chronicleHref, actions }: IProps) {
           `16rem` — то, что над текстом: полоса навигации, шапка страницы
           и собственная кнопочная строка. */}
       <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-surface p-3 text-sm lg:max-h-[calc(100vh-16rem)]">
-        {text}
+        {selection && start >= 0 ? <>
+          {text.slice(0, start)}
+          <mark ref={highlight} tabIndex={-1} className="scroll-mt-[calc(6rem+var(--summary-header-h,0px))] rounded bg-amber-200 text-black outline-primary">
+            {text.slice(start, start + selection.quote.length)}
+          </mark>
+          {text.slice(start + selection.quote.length)}
+        </> : text}
       </pre>
 
       <Link href={chronicleHref} className="text-sm text-muted-foreground hover:underline">

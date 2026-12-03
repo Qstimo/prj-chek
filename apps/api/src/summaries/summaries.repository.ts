@@ -238,6 +238,7 @@ export class SummariesRepository {
       return {
         summaryId,
         title: task.title,
+        sourceQuote: previous?.sourceQuote ?? null,
         // Отсутствие поля означает «не трогать»: редактор субъекта без
         // выдачи на роадмап чипов не видит и набор не отправляет, и его
         // правка формулировки не вправе стереть чужую работу. У новой
@@ -333,7 +334,7 @@ export class SummariesRepository {
     tx: Transaction,
     projectId: string,
     summaryId: string,
-    titles: string[],
+    titles: (string | { title: string; sourceQuote?: string })[],
     stamp: { name: string; model: string; textUpdatedAt: Date; dropped: number },
   ): Promise<SummaryDetail> {
     await this.requireForWrite(subject, tx, projectId, summaryId);
@@ -346,7 +347,8 @@ export class SummariesRepository {
       await tx.insert(summaryTaskDrafts).values(
         titles.map((title, index) => ({
           summaryId,
-          title,
+          title: typeof title === 'string' ? title : title.title,
+          sourceQuote: typeof title === 'string' ? null : title.sourceQuote ?? null,
           url: null,
           position: index + 1,
           origin: SummaryTaskOrigin.Model,
@@ -641,6 +643,7 @@ export class SummariesRepository {
     return rows.map((row) => ({
       id: row.id,
       title: row.title,
+      sourceQuote: row.sourceQuote,
       position: row.position,
       origin: row.origin,
       state: row.state,

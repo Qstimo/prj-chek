@@ -72,6 +72,8 @@ const summaryTextSchema = z.string().trim().min(1).max(MAX_CHRONICLE_CONTENT_CHA
 /** Задача черновика: формулировка, порядок, происхождение, поля чекпоинта. */
 export const summaryTaskSchema = z.object({
   id: z.string().uuid(),
+  /** Дословное основание из текста разбивки; отсутствует у прежних задач. */
+  sourceQuote: z.string().nullable().optional(),
   title: z.string(),
   position: z.number().int().positive(),
   origin: z.nativeEnum(SummaryTaskOrigin),

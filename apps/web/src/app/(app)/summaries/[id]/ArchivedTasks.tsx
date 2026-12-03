@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { TaskSourceActions } from '@/components/SummaryText/TaskSourceActions';
 
 import { archivedHeadingOf, SUMMARY_TEXTS } from '../constants';
 import type { IArchivedProps } from './types';
@@ -45,6 +46,7 @@ export function ArchivedTasks({ tasks, onRestore, onDelete, isBusy = false }: IA
               {/* Текстом, а не полем ввода: архив правится после возврата,
                   и ручка замены черновика его не видит (дизайн, 3.4). */}
               <p className="min-w-0 flex-1 text-sm">{task.title}</p>
+              <TaskSourceActions task={task} />
 
               <div className="flex shrink-0 gap-2">
                 <button

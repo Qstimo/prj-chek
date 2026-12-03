@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { TaskSourceActions } from '@/components/SummaryText/TaskSourceActions';
 
 import { releasedHeadingOf, SUMMARY_TEXTS } from '../constants';
 import type { IReleasedProps } from './types';
@@ -47,6 +48,7 @@ export function ReleasedTasks({ tasks, projectId, onExport }: IReleasedProps) {
               className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border p-3"
             >
               <p className="min-w-0 flex-1 text-sm">{task.title}</p>
+              <TaskSourceActions task={task} />
 
               {task.taskId && (
                 <Link href={`/projects/${projectId}/tasks`} className="shrink-0 text-xs underline">

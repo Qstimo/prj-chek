@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { summarySourceQuoteOf } from '@cairn/shared';
 
 import type { SuggestResult } from './task-suggester';
 
@@ -14,7 +15,7 @@ import type { SuggestResult } from './task-suggester';
  * которая не работает никогда.
  *
  * Снисходительность не распространяется на **состав**: из вывода берётся
- * только формулировка. Ни адресов, ни тегов платформ, ни идентификаторов,
+ * формулировка и цитата основания. Ни адресов, ни тегов платформ, ни идентификаторов,
  * ни обозначения версии — модель не может назвать объект системы, ей
  * нечем (раздел 5.6, пункт 3).
  */
@@ -37,13 +38,14 @@ export interface ParsedTasks extends SuggestResult {
 }
 
 /**
- * Элементы — строки, и только строки.
- *
- * Объект `{ title }` не принимается намеренно: это проще защищать, чем
- * строгий объект с выброшенными лишними полями — нечего «ремонтировать»
- * и невозможно случайно пропустить новое поле, уехавшее в роадмап.
+ * Старые узлы могут возвращать строки. Объекты принимают только
+ * формулировку и цитату; поля объектов системы запрещены.
  */
 const outputSchema = z.object({ tasks: z.array(z.unknown()) });
+const suggestionSchema = z.object({
+  title: z.string(),
+  sourceQuote: z.string().trim().min(1).max(8000).optional(),
+}).strict();
 
 /** Ведущий маркер списка: модель ставит его, несмотря на запрос JSON. */
 const LIST_MARKER = /^(?:[-*•–—]|\d+[.)])\s+/;
@@ -54,7 +56,7 @@ const LIST_MARKER = /^(?:[-*•–—]|\d+[.)])\s+/;
  * Пусто — законный итог, а не исключение: решение, что делать с пустым
  * разбором, принимает вызывающий, он же и отвечает отказом.
  */
-export function tasksOf(raw: string, maxTasks: number): ParsedTasks {
+export function tasksOf(raw: string, maxTasks: number, sourceText?: string): ParsedTasks {
   const parsed = outputSchema.safeParse(jsonOf(raw));
 
   if (!parsed.success) {
@@ -62,29 +64,37 @@ export function tasksOf(raw: string, maxTasks: number): ParsedTasks {
   }
 
   const seen = new Set<string>();
-  const titles: string[] = [];
+  const tasks: SuggestResult['tasks'] = [];
 
   for (const item of parsed.data.tasks) {
-    if (typeof item !== 'string') {
+    const parsedItem = suggestionSchema.safeParse(
+      typeof item === 'string' ? { title: item } : item,
+    );
+    if (!parsedItem.success) {
       continue;
     }
 
-    const title = cleanTitle(item);
+    const title = cleanTitle(parsedItem.data.title);
     const key = title.toLowerCase();
 
-    if (title === '' || seen.has(key) || titles.length >= maxTasks) {
+    if (title === '' || seen.has(key) || tasks.length >= maxTasks) {
       continue;
     }
 
     seen.add(key);
-    titles.push(title);
+    const quote = sourceText === undefined ? parsedItem.data.sourceQuote
+      : summarySourceQuoteOf(sourceText, parsedItem.data.sourceQuote ?? title);
+    tasks.push({
+      title,
+      ...(quote ? { sourceQuote: quote } : {}),
+    });
   }
 
   return {
-    tasks: titles.map((title) => ({ title })),
+    tasks,
     // Отброшенное называется числом: тихое урезание читалось бы как
     // «столько и предложили».
-    dropped: parsed.data.tasks.length - titles.length,
+    dropped: parsed.data.tasks.length - tasks.length,
     isParsed: true,
   };
 }

@@ -31,6 +31,7 @@ function draftOf(tasks: SummaryTask[], platforms: Platform[]): IDraftTask[] {
     key: task.id,
     id: task.id,
     title: task.title,
+    sourceQuote: task.sourceQuote,
     isFromModel: task.origin === SummaryTaskOrigin.Model,
     url: task.url ?? '',
     platformIds: task.platformIds.filter((platformId) => known.has(platformId)),
@@ -46,7 +47,7 @@ function draftOf(tasks: SummaryTask[], platforms: Platform[]): IDraftTask[] {
  */
 function signatureOf(tasks: IDraftTask[]): string {
   return JSON.stringify(
-    tasks.map((task) => [task.id ?? '', task.title, task.url, task.platformIds]),
+    tasks.map((task) => [task.id ?? '', task.title, task.url, task.platformIds, task.sourceQuote]),
   );
 }
 

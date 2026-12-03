@@ -120,6 +120,7 @@ export const summaryTaskDrafts = pgTable(
      * проверяет zod на входе, а не база.
      */
     url: text('url'),
+    sourceQuote: text('source_quote'),
     position: integer('position').notNull(),
     /** Признак «предложено моделью» для интерфейса и журнала релиза. */
     origin: summaryTaskOriginEnum('origin').notNull(),

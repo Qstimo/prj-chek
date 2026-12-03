@@ -425,6 +425,23 @@ describe('репозиторий саммари', () => {
   });
 
   describe('замена черновика', () => {
+    it('сохраняет основание при редактировании формулировки', async () => {
+      const summaryId = await createSummary();
+      const suggested = await testDb.db.transaction((tx) =>
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId,
+          [{ title: 'Исходная формулировка', sourceQuote: 'Дословное основание' }],
+          { name: 'external', model: 'test', textUpdatedAt: new Date(), dropped: 0 }),
+      );
+      expect(suggested.tasks[0]?.sourceQuote).toBe('Дословное основание');
+      const taskId = suggested.tasks[0]!.id;
+      const detail = await testDb.db.transaction((tx) =>
+        repository.replaceTasks(admin(), tx, projectId, summaryId, {
+          tasks: [{ id: taskId, title: 'Новая формулировка' }],
+        }),
+      );
+      expect(detail.tasks[0]?.sourceQuote).toBe('Дословное основание');
+    });
+
     it('нумерует позиции по порядку массива', async () => {
       // Позиции не принимаются от клиента: второе место для порядка
       // разошлось бы с первым.

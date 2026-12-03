@@ -1,6 +1,7 @@
 'use client';
 
 import { MAX_SUMMARY_TASK_TITLE } from '@cairn/shared';
+import { TaskSourceActions } from '../SummaryText/TaskSourceActions';
 import { useEffect, useRef } from 'react';
 
 import { TaskDetails } from './TaskDetails';
@@ -51,6 +52,7 @@ export function TaskRow({
 
   return (
     <li className="space-y-2 rounded-md border border-border p-3">
+      <TaskSourceActions task={task} />
       <div className="flex flex-wrap items-start gap-2">
         {/* Отметка слева: она говорит, над чем сработает следующее
             действие полосы. Несохранённая строка не отмечается — ручкам

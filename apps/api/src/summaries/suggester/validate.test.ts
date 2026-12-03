@@ -3,6 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { MAX_TASK_TITLE, tasksOf } from './validate';
 
 describe('разбор вывода модели', () => {
+  it('разбирает формулировку вместе с дословным основанием', () => {
+    const task = { title: 'Исправить валюту', sourceQuote: 'Нужно исправить\nвалюту.' };
+    expect(tasksOf(JSON.stringify({ tasks: [task] }), 50).tasks).toEqual([task]);
+  });
+
+  it('отбрасывает выдуманную цитату, сохраняя саму задачу', () => {
+    const tasks = [
+      { title: 'Исправить валюту', sourceQuote: 'Нужно исправить\nвалюту.' },
+      { title: 'Добавить отчёт', sourceQuote: 'Выдуманная цитата' },
+    ];
+    expect(tasksOf(JSON.stringify({ tasks }), 50, 'Начало. Нужно исправить\nвалюту. Конец.').tasks)
+      .toEqual([tasks[0], { title: 'Добавить отчёт' }]);
+  });
+
   it('разбирает ожидаемую форму', () => {
     expect(tasksOf('{"tasks":["раз","два"]}', 50).tasks).toEqual([
       { title: 'раз' },
