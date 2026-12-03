@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { FormError } from '../FormError';
 import { TaskRow } from './TaskRow';
 import { EDITOR_TEXTS, deleteQuestionOf, selectedNoteOf } from './constants';
-import type { IDraftTask, IProps } from './types';
+import { isQuoteOpenOf, type IDraftTask, type IProps } from './types';
 
 /**
  * Загруженный набор в виде строк черновика.
@@ -119,6 +119,8 @@ export function SummaryTaskEditor({
   onDirtyChange,
   isSaving = false,
   error,
+  activeQuote,
+  onQuoteToggle,
 }: IProps) {
   const loaded = draftOf(tasks, platforms);
   const signature = signatureOf(loaded);
@@ -360,8 +362,22 @@ export function SummaryTaskEditor({
                 )
               }
               urlError={urlErrorOf(task.url)}
+              isQuoteOpen={isQuoteOpenOf(activeQuote, task)}
+              onQuoteToggle={onQuoteToggle}
               onMove={(step) => move(index, step)}
-              onRemove={() => update(draft.filter((item) => item.key !== task.key))}
+              onRemove={() => {
+                // Локальное удаление строки с открытой выдержкой обязано
+                // закрыть её тем же переключателем, которым открывали:
+                // черновик правится в памяти, до «Сохранить», и сервер о
+                // строке ещё знает — подсветка в тексте не должна
+                // пережить строку, на которую ссылается. Перемещение и
+                // добавление этого не требуют: строка при них жива.
+                if (isQuoteOpenOf(activeQuote, task)) {
+                  onQuoteToggle(task.id ?? '', task.sourceQuote ?? '');
+                }
+
+                update(draft.filter((item) => item.key !== task.key));
+              }}
             />
           ))}
         </ul>

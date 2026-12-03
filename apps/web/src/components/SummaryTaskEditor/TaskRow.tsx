@@ -1,7 +1,7 @@
 'use client';
 
 import { MAX_SUMMARY_TASK_TITLE } from '@cairn/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { TaskDetails } from './TaskDetails';
 import { EDITOR_TEXTS } from './constants';
@@ -27,9 +27,10 @@ import type { IRowProps } from './types';
  * вместо объяснения. Обрезание моделью (`MAX_TASK_TITLE` в разборе
  * ответа) этого не заменяет — руками дописать длиннее можно.
  *
- * Выдержка показывается только здесь: архив и уехавшие списки её не
- * показывают вовсе — просьба была про момент формирования, а не про
- * память о нём.
+ * Выдержка показывается во всех трёх списках задач — в редакторе,
+ * архиве и уехавших, — и открытость у всех одна: решает экран
+ * (`activeQuote`), а не карточка, чтобы раскрытие и подсветка текста
+ * не расходились по строкам.
  */
 export function TaskRow({
   task,
@@ -43,13 +44,12 @@ export function TaskRow({
   onUrlChange,
   onPlatformsChange,
   urlError,
+  isQuoteOpen,
+  onQuoteToggle,
   onMove,
   onRemove,
 }: IRowProps) {
   const field = useRef<HTMLTextAreaElement>(null);
-  // Выдержка скрыта по умолчанию: она уточнение к формулировке, а не
-  // сама формулировка, и раскрывают её, когда нужно свериться с текстом.
-  const [isQuoteOpen, setIsQuoteOpen] = useState(false);
 
   useEffect(() => {
     if (shouldFocus) {
@@ -119,9 +119,15 @@ export function TaskRow({
 
       {task.isFromModel && task.sourceQuote !== null && (
         <div className="space-y-1">
+          {/* Переключатель зовет наружу, а не крутит локальное
+              состояние: раскрытие карточки и подсветка фрагмента в
+              тексте — один факт, и держатель у него один. Идёт `id`
+              строки, а не выдержка: у двух задач бывает одинаковый
+              фрагмент, и переключение по тексту выключало бы обе. */}
           <button
             type="button"
-            onClick={() => setIsQuoteOpen((isOpen) => !isOpen)}
+            aria-expanded={isQuoteOpen}
+            onClick={() => onQuoteToggle(task.id ?? '', task.sourceQuote ?? '')}
             className="rounded-md border border-border px-2 py-1 text-xs"
           >
             {isQuoteOpen ? EDITOR_TEXTS.quoteHide : EDITOR_TEXTS.quoteToggle}
