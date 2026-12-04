@@ -77,6 +77,7 @@ const ACTIVE_TASK = {
   releasedVersionLabel: null,
   url: null,
   platformIds: [],
+  sourceQuote: null,
 };
 
 const ARCHIVED_TASK = {
@@ -532,6 +533,7 @@ describe('экран саммари', () => {
             releasedVersionLabel: null,
             url: null,
             platformIds: [],
+            sourceQuote: null,
           },
         ],
       },
@@ -943,4 +945,105 @@ describe('архив и уехавшие задачи саммари', () => {
     expect(screen.queryByRole('button', { name: /^Архив/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Перенесены в задачи/ })).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['Архив (1)', ARCHIVED_TASK],
+    ['Перенесены в задачи / релизы (1)', RELEASED_TASK],
+  ] as const)('раздел «%s» показывает оригинал и ведёт к тексту', async (section, task) => {
+    const sourceQuote = 'перенести проверку на пятницу';
+    renderScreen(
+      {
+        ...ALL_STATES,
+        text: 'обсудили: ' + sourceQuote,
+        tasks: [ACTIVE_TASK, { ...task, sourceQuote }],
+      },
+      LOCAL_SUGGESTER,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: section }));
+    const row = within(screen.getByText(task.title).closest('li')!);
+    await userEvent.click(row.getByRole('button', { name: 'Показать оригинал' }));
+    expect(row.getByRole('blockquote')).toHaveTextContent(sourceQuote);
+    expect(document.querySelector('mark')).toBeNull();
+
+    await userEvent.click(row.getByRole('button', { name: 'Показать в саммари' }));
+    expect(document.querySelector('mark')).toHaveTextContent(sourceQuote);
+  });
+
+  it('локальное удаление открытой строки гасит подсветку сразу', async () => {
+    // Сценарий ревьюера: «Удалить» в карточке уносит строку из черновика
+    // в памяти, до «Сохранить», — сервер о ней ещё знает, но держателя
+    // подсветки уже нет, и mark обязан погаснуть в тот же клик.
+    const QUOTED_ACTIVE = { ...ACTIVE_TASK, sourceQuote: 'сделать главное' };
+
+    renderScreen(
+      {
+        ...ALL_STATES,
+        text: 'обсудили: сделать главное',
+        tasks: [QUOTED_ACTIVE],
+      },
+      LOCAL_SUGGESTER,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Показать в саммари' }));
+
+    expect(document.querySelector('mark')).not.toBeNull();
+
+    // Кнопка удаления именно карточки: в полосе действий стоит
+    // «Удалить (0)» с числом, и это другой орган.
+    await userEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+
+    expect(document.querySelector('mark')).toBeNull();
+  });
+
+  it('новая разбивка гасит подсветку: открытой строки в свежем черновике нет', async () => {
+    // Разбивка пересобирает черновик, и прежнего `id` в данных больше
+    // нет: панель обязана молчать сразу при отрисовке, а не показывать
+    // место, на которое больше некому ссылаться.
+    const QUOTED_ACTIVE = { ...ACTIVE_TASK, sourceQuote: 'сделать главное' };
+    const detail: SummaryDetail = {
+      ...WITH_TASKS,
+      text: 'обсудили: сделать главное',
+      tasks: [QUOTED_ACTIVE],
+    };
+    const view = renderScreen(detail, LOCAL_SUGGESTER);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Показать в саммари' }));
+
+    expect(document.querySelector('mark')).not.toBeNull();
+
+    // Пришёл свежий черновик с другими строками.
+    const fresh: SummaryDetail = {
+      ...detail,
+      tasks: [{ ...QUOTED_ACTIVE, id: '77777777-7777-4777-8777-777777777777' }],
+    };
+    vi.mocked(hooks.useQuerySummary).mockReturnValue(query(fresh));
+    view.rerender(<SummaryScreen summaryId={SUMMARY_ID} />);
+
+    expect(document.querySelector('mark')).toBeNull();
+  });
+
+  it('удаление открытой архивной строки гасит подсветку без зависаний', async () => {
+    const QUOTED_ARCHIVED = { ...ARCHIVED_TASK, sourceQuote: 'второстепенное отложили' };
+    const detail: SummaryDetail = {
+      ...ALL_STATES,
+      text: 'обсудили: сделать главное, второстепенное отложили',
+      tasks: [ACTIVE_TASK, QUOTED_ARCHIVED],
+    };
+    const view = renderScreen(detail, LOCAL_SUGGESTER);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Архив (1)' }));
+    await userEvent.click(within(screen.getByText(ARCHIVED_TASK.title).closest('li')!).getByRole('button', { name: 'Показать в саммари' }));
+
+    expect(document.querySelector('mark')).not.toBeNull();
+
+    // Строку удалили из архива: держателя выдержки больше нет.
+    vi.mocked(hooks.useQuerySummary).mockReturnValue(
+      query({ ...detail, tasks: [ACTIVE_TASK] }),
+    );
+    view.rerender(<SummaryScreen summaryId={SUMMARY_ID} />);
+
+    expect(document.querySelector('mark')).toBeNull();
+  });
+
 });

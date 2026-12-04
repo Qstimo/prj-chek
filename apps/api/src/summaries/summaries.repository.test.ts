@@ -482,6 +482,28 @@ describe('репозиторий саммари', () => {
       );
 
       expect(detail.tasks[0]?.origin).toBe(SummaryTaskOrigin.Human);
+      // У строк от человека выдержки не бывает вовсе: из текста задачу
+      // никто не «выносил», и выдумывать участок не для кого.
+      expect(detail.tasks[0]?.sourceQuote).toBeNull();
+    });
+
+    it('правка черновика сохраняет выдержку, как сохраняет происхождение', async () => {
+      // Иначе первая же правка формулировки стирала бы след того, из
+      // какого места текста модель её вынесла.
+      const summaryId = await createSummary();
+      const suggested = await testDb.db.transaction((tx) =>
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [
+          { title: 'Сделать', sourceQuote: 'нужно сделать к пятнице' },
+        ], STAMP),
+      );
+
+      const edited = await testDb.db.transaction((tx) =>
+        repository.replaceTasks(admin(), tx, projectId, summaryId, {
+          tasks: [{ id: suggested.tasks[0]!.id, title: 'Сделать иначе' }],
+        }),
+      );
+
+      expect(edited.tasks[0]?.sourceQuote).toBe('нужно сделать к пятнице');
     });
 
     it('исчезнувшая из массива строка удаляется', async () => {
@@ -534,7 +556,7 @@ describe('репозиторий саммари', () => {
 
       const result = await testDb.db.transaction((tx) => kind === 'ручная правка'
         ? repository.replaceTasks(admin(), tx, projectId, summaryId, { tasks: [{ title: 'Новое' }] })
-        : repository.replaceWithSuggested(admin(), tx, projectId, summaryId, ['Новое'], { ...STAMP, dropped: 7 }));
+        : repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Новое' }], { ...STAMP, dropped: 7 }));
       expect(result).toMatchObject({ taskCount: 1, archivedCount: 1, releasedCount: 1 });
       expect(result.tasks.find((task) => task.id === activeId)).toBeUndefined();
       expect(result.tasks).toEqual(expect.arrayContaining([
@@ -826,15 +848,35 @@ describe('репозиторий саммари', () => {
     });
 
     it('разбивка моделью приходит без ссылки и без тегов', async () => {
-      // Инвариант порта: из вывода модели берётся только формулировка.
+      // Инвариант порта: из вывода модели берутся формулировка и
+      // выдержка, но не ссылка и не теги.
       const summaryId = await createSummary();
 
       const detail = await testDb.db.transaction((tx) =>
-        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, ['Задача'], STAMP),
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Задача' }], STAMP),
       );
 
       expect(detail.tasks[0]?.url).toBeNull();
       expect(detail.tasks[0]?.platformIds).toEqual([]);
+    });
+
+    it('разбивка пишет выдержку в каждую строку от модели', async () => {
+      // Деталь отдаёт выдержку: экран по ней показывает, из какого места
+      // текста задача взялась. Пустая выдержка законна — проверка
+      // вхождения уже отвергла выдумку при разборе ответа.
+      const summaryId = await createSummary();
+
+      const detail = await testDb.db.transaction((tx) =>
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [
+          { title: 'Сделать', sourceQuote: 'нужно сделать к пятнице' },
+          { title: 'Проверить' },
+        ], STAMP),
+      );
+
+      expect(detail.tasks.map((task) => task.sourceQuote)).toEqual([
+        'нужно сделать к пятнице',
+        null,
+      ]);
     });
 
     it('новая разбивка уносит теги прежних строк', async () => {
@@ -846,7 +888,7 @@ describe('репозиторий саммари', () => {
       );
 
       await testDb.db.transaction((tx) =>
-        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, ['Новая'], STAMP),
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Новая' }], STAMP),
       );
 
       expect(await testDb.rowsOf(summaryTaskPlatforms)).toHaveLength(0);
@@ -865,8 +907,7 @@ describe('репозиторий саммари', () => {
         repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [], STAMP),
       );
 
-      expect(await testDb.rowsOf(summaryTaskPlatforms)).toHaveLength(1);
-    });
+      expect(await testDb.rowsOf(summaryTaskPlatforms)).toHaveLength(1);    });
 
     it('удаление саммари уносит теги перед строками', async () => {
       const summaryId = await createSummary();

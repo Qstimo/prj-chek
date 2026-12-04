@@ -238,12 +238,15 @@ export class SummariesRepository {
       return {
         summaryId,
         title: task.title,
-        sourceQuote: previous?.sourceQuote ?? null,
         // Отсутствие поля означает «не трогать»: редактор субъекта без
         // выдачи на роадмап чипов не видит и набор не отправляет, и его
         // правка формулировки не вправе стереть чужую работу. У новой
-        // строки сохранять нечего — она пуста (дизайн, 3.3).
+        // строки сохранять нечего — она пуста (дизайн, 3.3). Выдержка —
+        // тот же след происхождения, что и `origin`: иначе первая же
+        // правка формулировки стирала бы, из какого места текста задача
+        // взялась.
         url: task.url === undefined ? (previous?.url ?? null) : task.url,
+        sourceQuote: previous?.sourceQuote ?? null,
         position,
         origin: task.id === undefined ? SummaryTaskOrigin.Human : previous!.origin,
       };
@@ -319,6 +322,10 @@ export class SummariesRepository {
    * тот нумерует строки без `id` как набранные человеком, и пометка
    * «предложено моделью» (ТЗ 5.3) через него не выставляется вовсе.
    *
+   * Из вывода модели берётся формулировка **и выдержка**, проверенная
+   * вхождением в текст; ссылок и тегов по-прежнему нет — назвать платформу
+   * или чужую задачу модели нечем (дизайн, 1.1).
+   *
    * Отметка пишется той же транзакцией, что и строки: `suggester_*` без
    * задач читались бы как «разбивка была, задач не предложено», а задачи
    * без отметки — как набранные руками.
@@ -342,8 +349,6 @@ export class SummariesRepository {
 
     if (titles.length > 0) {
       await this.clearTasks(tx, summaryId, SummaryTaskState.Active);
-      // Ни ссылки, ни тегов: из вывода модели берётся только
-      // формулировка, и назвать платформу ей нечем (дизайн, 1.1).
       await tx.insert(summaryTaskDrafts).values(
         titles.map((title, index) => ({
           summaryId,
@@ -643,7 +648,6 @@ export class SummariesRepository {
     return rows.map((row) => ({
       id: row.id,
       title: row.title,
-      sourceQuote: row.sourceQuote,
       position: row.position,
       origin: row.origin,
       state: row.state,
@@ -651,6 +655,10 @@ export class SummariesRepository {
       releasedVersionLabel: null,
       taskId: row.taskId,
       url: row.url,
+      // Выдержка отдаётся как есть: она слепок момента разбивки, и её
+      // пустота уже объяснена контрактом — у строк от человека, у
+      // прежних разбивок и у негодных выдержек.
+      sourceQuote: row.sourceQuote,
       platformIds: tags.get(row.id) ?? [],
     }));
   }

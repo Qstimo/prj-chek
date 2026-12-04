@@ -2,13 +2,17 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-import { TAG_PARAM, toggleTag } from './tagFilter';
+import { TAG_PARAM, switchTag } from './tagFilter';
 
 /** Выбранные теги и способ их переписать. */
 export interface TagSelection {
-  /** Формы сопоставления выбранных тегов в порядке выбора. */
+  /**
+   * Формы сопоставления выбранных тегов. Ручка ввода пишет один тег, но
+   * адрес читается как есть: ссылка, собранная руками с несколькими
+   * `?tag=`, честно отбирает пересечение.
+   */
   selected: string[];
-  toggle: (slug: string) => void;
+  switchTo: (slug: string) => void;
   reset: () => void;
 }
 
@@ -45,7 +49,7 @@ export function useTagSelection(): TagSelection {
 
   return {
     selected,
-    toggle: (slug) => write(toggleTag(selected, slug)),
+    switchTo: (slug) => write(switchTag(selected, slug)),
     reset: () => write([]),
   };
 }

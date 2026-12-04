@@ -5,12 +5,13 @@ import { summarySourceQuoteOf } from '@cairn/shared';
 
 export const SummarySourceContext = createContext<{
   text: string;
-  onNavigate: (quote: string) => void;
+  onNavigate: (quote: string, taskId?: string) => void;
+  onRemoveTask?: (taskId: string) => void;
 } | null>(null);
 
 /** Цитата остаётся доступной, даже если исходный текст уже отредактирован. */
 export function TaskSourceActions({ task }: {
-  task: { title: string; sourceQuote?: string | null };
+  task: { id?: string; title: string; sourceQuote?: string | null };
 }) {
   const source = useContext(SummarySourceContext);
   const [isOpen, setIsOpen] = useState(false);
@@ -35,7 +36,7 @@ export function TaskSourceActions({ task }: {
         <button
           type="button"
           disabled={!canNavigate}
-          onClick={() => currentQuote && source.onNavigate(currentQuote)}
+          onClick={() => currentQuote && source.onNavigate(currentQuote, task.id)}
           title={canNavigate ? undefined : quote ? 'Фрагмент изменён или удалён из саммари' : 'Основание задачи не сохранено'}
           className="rounded-md border border-primary px-3 py-1 text-primary disabled:opacity-50"
         >
@@ -46,7 +47,7 @@ export function TaskSourceActions({ task }: {
         quote ? (
           <div className="space-y-1">
             <p className="font-medium">Основание задачи</p>
-            <blockquote className="whitespace-pre-wrap break-words border-l-2 border-primary bg-surface p-3">{quote}</blockquote>
+            <blockquote className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] border-l-2 border-primary bg-surface p-3">{quote}</blockquote>
             {!canNavigate && <p className="text-muted-foreground">Этот фрагмент изменён или удалён из текущего текста саммари.</p>}
           </div>
         ) : (

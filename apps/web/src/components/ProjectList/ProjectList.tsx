@@ -17,7 +17,7 @@ import {
 
 /** Сводка: все доступные субъекту проекты (спека 9.1). */
 export function ProjectList({ projects, createSlot, indicators }: IProps) {
-  const { selected, toggle, reset } = useTagSelection();
+  const { selected, switchTo, reset } = useTagSelection();
   // Дефолт — строки; localStorage читаем после mount, чтобы не мигать
   // cards→rows при гидратации (дизайн компактного реестра §6).
   const [view, setView] = useState<ProjectListView>(DEFAULT_PROJECT_LIST_VIEW);
@@ -78,7 +78,7 @@ export function ProjectList({ projects, createSlot, indicators }: IProps) {
         </div>
       </div>
 
-      <TagFilterBar facets={facets} selected={selected} onToggle={toggle} onReset={reset} />
+      <TagFilterBar facets={facets} selected={selected} onSwitch={switchTo} onReset={reset} />
 
       {shown.length === 0 ? (
         // Отдельно от пустой системы выше: там нечего показывать, здесь

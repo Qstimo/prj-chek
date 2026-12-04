@@ -197,7 +197,10 @@ describe('служба саммари', () => {
     vi.restoreAllMocks();
     suggesterStub.suggest.mockReset();
     suggesterStub.suggest.mockResolvedValue({
-      tasks: [{ title: 'раз' }, { title: 'два' }],
+      tasks: [
+        { title: 'раз' },
+        { title: 'два' },
+      ],
       dropped: 0,
     });
 
@@ -333,8 +336,9 @@ describe('служба саммари', () => {
 
     /** Ответ OpenAI-совместимого узла: в сеть не ходит ни один тест. */
     function completion(): Response {
+      const content = JSON.stringify({ tasks: [{ title: 'раз', sourceQuote: CREATE_INPUT.text }] });
       return new Response(
-        JSON.stringify({ choices: [{ message: { content: '{"tasks":["раз"]}' } }] }),
+        JSON.stringify({ choices: [{ message: { content } }] }),
         { status: 200 },
       );
     }
@@ -745,7 +749,7 @@ describe('служба саммари', () => {
       });
       const replacement = testDb.appDb.transaction((tx) => kind === 'ручная'
         ? repository.replaceTasks(writer(), tx, projectId, summaryId, { tasks: [{ title: 'Опоздавшая правка' }] })
-        : repository.replaceWithSuggested(writer(), tx, projectId, summaryId, ['Опоздавшая разбивка'], {
+        : repository.replaceWithSuggested(writer(), tx, projectId, summaryId, [{ title: 'Опоздавшая разбивка' }], {
           name: 'local', model: 'тест', textUpdatedAt: new Date(), dropped: 0,
         }));
       const outcome = replacement.then(() => null, (cause: unknown) => cause);
@@ -957,6 +961,17 @@ describe('служба саммари', () => {
         SummaryTaskOrigin.Model,
       ]);
       expect(detail.suggester).toMatchObject({ model: 'тестовая', name: 'local' });
+    });
+
+    it('выдержка доезжает до строки черновика', async () => {
+      suggesterStub.suggest.mockResolvedValueOnce({
+        tasks: [{ title: 'Сделать', sourceQuote: 'обсудили сроки' }],
+        dropped: 0,
+      });
+
+      const detail = await service.suggest(writer(), projectId, summaryId);
+
+      expect(detail.tasks[0]?.sourceQuote).toBe('обсудили сроки');
     });
 
     it.each([0, 7])('отброшенные %s сохраняются и читаются новым репозиторием под ролью приложения', async (dropped) => {

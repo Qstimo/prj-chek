@@ -103,11 +103,23 @@ describe('черновик задач', () => {
     // Сравнение идёт с **двумя** таблицами, куда строка черновика
     // приезжает на релизе: задачей реестра и её размещением в версии.
     // Сравнение с одним размещением объявило бы «своими» формулировку и
-    // ссылку, которые у задачи есть, — то есть соврало бы.
+    // ссылку, которые у задачи есть, — то есть соврало бы. Выдержка
+    // сюда не переезжает: она след происхождения формулировки, а не
+    // поле чекпоинта или задачи.
     const landing = [...columnNames(projectTasks), ...columnNames(roadmapCheckpoints)];
     const own = columnNames(summaryTaskDrafts).filter((column) => !landing.includes(column));
 
-    expect(own.sort()).toEqual(['summary_id', 'state', 'released_version_id'].sort());
+    expect(own.sort()).toEqual(
+      ['summary_id', 'state', 'released_version_id', 'source_quote'].sort(),
+    );
+  });
+
+  it('выдержка текста есть и необязательна', () => {
+    // Пусто — у строк от человека, у прежних разбивок и у негодных
+    // выдержек: пустое значение и «неизвестное» здесь неразличимы
+    // намеренно, второе место для того же факта разошлось бы с первым.
+    expect(columnNames(summaryTaskDrafts)).toContain('source_quote');
+    expect(summaryTaskDrafts.sourceQuote.notNull).toBe(false);
   });
 
   it('ссылка на задачу во внешнем трекере есть и необязательна', () => {

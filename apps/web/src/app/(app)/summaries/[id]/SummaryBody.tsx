@@ -82,7 +82,7 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   const updateEntry = useMutationUpdateChronicleEntry(projectId);
   const retryTranscription = useMutationRetryTranscription();
   const [isEditing, setIsEditing] = useState(false);
-  const [selection, setSelection] = useState<{ quote: string; key: number }>();
+  const [selection, setSelection] = useState<{ quote: string; key: number; taskId?: string }>();
   const [hasUnsavedTasks, setHasUnsavedTasks] = useState(false);
   // Отмеченные задачи, ждущие панели релиза. Список, а не признак
   // «панель открыта»: в ручку уедет ровно то, что было отмечено в момент
@@ -130,13 +130,25 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   // Отказ любого из трёх действий называется одной строкой: они стоят в
   // одной полосе, и три места для одного отказа заняли бы её целиком.
   const actionError = describeApiError(archive.error ?? restore.error ?? remove.error);
+  const visibleSelection = selection && (
+    selection.taskId === undefined || summary.tasks.some((task) => task.id === selection.taskId)
+  )
+    ? selection
+    : undefined;
 
   return (
     // Измеренная высота раздаётся вниз переменной: прилипшие слои ниже
     // встают под шапкой, не зная, из чего она сложилась.
     <SummarySourceContext.Provider value={{
       text: summary.text,
-      onNavigate: (quote) => setSelection((previous) => ({ quote, key: (previous?.key ?? 0) + 1 })),
+      onNavigate: (quote, taskId) => setSelection((previous) => ({
+        quote,
+        taskId,
+        key: (previous?.key ?? 0) + 1,
+      })),
+      onRemoveTask: (taskId) => setSelection((previous) =>
+        previous?.taskId === taskId ? undefined : previous,
+      ),
     }}>
     <div
       className="space-y-6"
@@ -172,7 +184,7 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
             <h2 className="text-lg font-medium">{SUMMARY_TEXTS.textHeading}</h2>
             <SummaryText
               text={summary.text}
-              selection={selection}
+              selection={visibleSelection}
               chronicleHref={`/projects/${projectId}/chronicle`}
               actions={
                 <button

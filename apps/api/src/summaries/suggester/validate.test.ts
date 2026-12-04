@@ -88,6 +88,13 @@ describe('разбор вывода модели', () => {
     expect(tasksOf('{"tasks":["","   ","раз"]}', 50).tasks).toHaveLength(1);
   });
 
+  it('предел формулировки не разрезает пару суррогатов', () => {
+    const prefix = 'я'.repeat(MAX_TASK_TITLE - 1);
+    const raw = JSON.stringify({ tasks: [prefix + '😀'] });
+
+    expect(tasksOf(raw, 50).tasks[0]?.title).toBe(prefix);
+  });
+
   it('выбрасывает дубли без учёта регистра и пробелов', () => {
     expect(tasksOf('{"tasks":["Сделать Х","сделать   х"]}', 50).tasks).toHaveLength(1);
   });

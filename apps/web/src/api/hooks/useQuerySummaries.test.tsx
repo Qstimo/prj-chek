@@ -41,6 +41,7 @@ const TEXT_ONLY: SummaryDetail = {
       state: SummaryTaskState.Active,
       releasedVersionId: null,
       releasedVersionLabel: null,
+      sourceQuote: null,
     },
   ],
   suggester: null,

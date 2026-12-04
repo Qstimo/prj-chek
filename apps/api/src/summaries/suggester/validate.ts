@@ -170,7 +170,9 @@ function truncate(title: string): string {
     return title;
   }
 
-  const head = title.slice(0, MAX_TASK_TITLE);
+  const firstExcluded = title.charCodeAt(MAX_TASK_TITLE);
+  const splitsSurrogatePair = firstExcluded >= 0xdc00 && firstExcluded <= 0xdfff;
+  const head = title.slice(0, splitsSurrogatePair ? MAX_TASK_TITLE - 1 : MAX_TASK_TITLE);
   const boundary = head.lastIndexOf(' ');
 
   return boundary > 0 ? head.slice(0, boundary).trimEnd() : head;

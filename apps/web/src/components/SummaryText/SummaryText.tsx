@@ -26,7 +26,7 @@ export function SummaryText({ text, chronicleHref, actions, selection }: IProps)
 
   useEffect(() => {
     if (start < 0) return;
-    highlight.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    highlight.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     highlight.current?.focus({ preventScroll: true });
   }, [selection, start]);
 
@@ -66,7 +66,7 @@ export function SummaryText({ text, chronicleHref, actions, selection }: IProps)
       <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-surface p-3 text-sm lg:max-h-[calc(100vh-16rem)]">
         {selection && start >= 0 ? <>
           {text.slice(0, start)}
-          <mark ref={highlight} tabIndex={-1} className="scroll-mt-[calc(6rem+var(--summary-header-h,0px))] rounded bg-amber-200 text-black outline-primary">
+          <mark ref={highlight} tabIndex={-1} className="scroll-mt-[calc(6rem+var(--summary-header-h,0px))] rounded-sm bg-amber-300/70 text-amber-950 outline-primary dark:bg-amber-500/30 dark:text-foreground">
             {text.slice(start, start + selection.quote.length)}
           </mark>
           {text.slice(start + selection.quote.length)}

@@ -144,7 +144,10 @@ export function summariesHttpFixture() {
   beforeEach(async () => {
     await db.truncate();
     suggester.suggest.mockReset();
-    suggester.suggest.mockResolvedValue({ tasks: [{ title: 'Предложенная задача' }], dropped: 0 });
+    suggester.suggest.mockResolvedValue({
+      tasks: [{ title: 'Предложенная задача', sourceQuote: null }],
+      dropped: 0,
+    });
     transcriber.isEnabled = true;
     extractor.hasFfmpeg = true;
     for (const [email, isSuperadmin] of [['admin@cairn.local', true], ['user@cairn.local', false]] as const) {

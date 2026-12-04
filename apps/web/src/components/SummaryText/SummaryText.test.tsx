@@ -76,3 +76,32 @@ describe('текст саммари', () => {
     expect(await screen.findByText(/выделите/i)).toBeInTheDocument();
   });
 });
+
+describe('подсветка участка текста', () => {
+  it('рисует буквальный фрагмент с цветами для обеих тем и снимает подсветку', () => {
+    const text = 'До <b>цитата</b> после';
+    const quote = '<b>цитата</b>';
+    const { rerender } = render(
+      <SummaryText text={text} chronicleHref={HREF} selection={{ quote, key: 1 }} />,
+    );
+
+    const mark = document.querySelector('mark');
+    expect(mark).toHaveTextContent(quote);
+    expect(mark).toHaveClass('bg-amber-300/70', 'text-amber-950', 'dark:bg-amber-500/30', 'dark:text-foreground');
+    expect(document.querySelector('pre')).toHaveTextContent(text);
+    expect(document.querySelector('b')).toBeNull();
+
+    rerender(<SummaryText text={text} chronicleHref={HREF} />);
+    expect(document.querySelector('mark')).toBeNull();
+    expect(document.querySelector('pre')).toHaveTextContent(text);
+  });
+
+  it('не подсвечивает исчезнувший фрагмент', () => {
+    render(
+      <SummaryText text="изменённый текст" chronicleHref={HREF} selection={{ quote: 'устаревшая цитата', key: 1 }} />,
+    );
+
+    expect(document.querySelector('mark')).toBeNull();
+    expect(document.querySelector('pre')).toHaveTextContent('изменённый текст');
+  });
+});

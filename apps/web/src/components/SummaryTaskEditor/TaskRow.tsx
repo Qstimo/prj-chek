@@ -1,9 +1,9 @@
 'use client';
 
 import { MAX_SUMMARY_TASK_TITLE } from '@cairn/shared';
-import { TaskSourceActions } from '../SummaryText/TaskSourceActions';
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 
+import { SummarySourceContext, TaskSourceActions } from '../SummaryText/TaskSourceActions';
 import { TaskDetails } from './TaskDetails';
 import { EDITOR_TEXTS } from './constants';
 import type { IRowProps } from './types';
@@ -43,6 +43,7 @@ export function TaskRow({
   onRemove,
 }: IRowProps) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const source = useContext(SummarySourceContext);
 
   useEffect(() => {
     if (shouldFocus) {
@@ -99,7 +100,10 @@ export function TaskRow({
           </button>
           <button
             type="button"
-            onClick={onRemove}
+            onClick={() => {
+              if (task.id) source?.onRemoveTask?.(task.id);
+              onRemove();
+            }}
             className="rounded-md border border-border px-2 py-1 text-xs"
           >
             {EDITOR_TEXTS.remove}

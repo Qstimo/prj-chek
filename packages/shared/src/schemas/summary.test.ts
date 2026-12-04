@@ -204,6 +204,7 @@ describe('деталь саммари', () => {
           origin: SummaryTaskOrigin.Model, state: SummaryTaskState.Active, releasedVersionId: null, releasedVersionLabel: null,
           url: null,
           platformIds: [],
+          sourceQuote: 'обсудили, что надо сделать',
         },
       ],
     });
@@ -226,6 +227,7 @@ describe('поля чекпоинта в черновике', () => {
           origin: SummaryTaskOrigin.Human, state: SummaryTaskState.Active, releasedVersionId: null, releasedVersionLabel: null,
           url: 'https://tracker.example/CAIRN-1',
           platformIds: [PLATFORM_ID],
+          sourceQuote: null,
         },
       ],
     });
@@ -240,9 +242,51 @@ describe('поля чекпоинта в черновике', () => {
     expect(() =>
       summaryDetailSchema.parse({
         ...DETAIL,
-        tasks: [{ id: ID, title: 'Сделать', position: 1, origin: SummaryTaskOrigin.Model, state: SummaryTaskState.Active, releasedVersionId: null, releasedVersionLabel: null }],
+        tasks: [{ id: ID, title: 'Сделать', position: 1, origin: SummaryTaskOrigin.Model, state: SummaryTaskState.Active, releasedVersionId: null, releasedVersionLabel: null, sourceQuote: null }],
       }),
     ).toThrow();
+  });
+
+  it('задача несёт участок текста, по которому построена', () => {
+    // Выдержка — слепок момента разбивки: она показывает, из какого места
+    // созвона модель вынесла формулировку, и судить о ней обязан человек,
+    // а не интерфейс.
+    const parsed = summaryDetailSchema.parse({
+      ...DETAIL,
+      tasks: [
+        {
+          id: ID,
+          title: 'Сделать',
+          position: 1,
+          origin: SummaryTaskOrigin.Model, state: SummaryTaskState.Active, releasedVersionId: null, releasedVersionLabel: null,
+          url: null,
+          platformIds: [],
+          sourceQuote: 'решили: надо сделать к пятнице',
+        },
+      ],
+    });
+
+    expect(parsed.tasks[0]?.sourceQuote).toBe('решили: надо сделать к пятнице');
+  });
+
+  it('принимает прежнюю задачу без поля цитаты', () => {
+    const parsed = summaryDetailSchema.parse({
+      ...DETAIL,
+      tasks: [
+        {
+          id: ID,
+          title: 'Сделать',
+          position: 1,
+          origin: SummaryTaskOrigin.Human,
+          state: SummaryTaskState.Active,
+          releasedVersionId: null,
+          releasedVersionLabel: null,
+          url: null,
+          platformIds: [],
+        },
+      ],
+    });
+    expect(parsed.tasks[0]?.sourceQuote).toBeUndefined();
   });
 
   it('деталь несёт платформы проекта для чипов', () => {
