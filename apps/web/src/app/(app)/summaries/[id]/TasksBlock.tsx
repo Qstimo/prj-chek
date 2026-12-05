@@ -47,8 +47,6 @@ export function TasksBlock({
   releaseBlockedNote,
   isActing,
   actionError,
-  activeQuote,
-  onQuoteToggle,
 }: ITasksProps) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string[]>();
@@ -147,8 +145,6 @@ export function TasksBlock({
         onDirtyChange={onDirtyChange}
         isSaving={isSaving}
         error={saveError}
-        activeQuote={activeQuote}
-        onQuoteToggle={onQuoteToggle}
         actions={{
           onRelease,
           onTransfer,
@@ -166,8 +162,6 @@ export function TasksBlock({
         onRestore={onRestore}
         onDelete={setPendingDelete}
         isBusy={isActing}
-        activeQuote={activeQuote}
-        onQuoteToggle={onQuoteToggle}
       />
 
       {/* Подтверждение удаления из архива живёт здесь, а не в самом
@@ -191,8 +185,6 @@ export function TasksBlock({
         tasks={released}
         projectId={summary.projectId}
         onExport={onExportTransferred}
-        activeQuote={activeQuote}
-        onQuoteToggle={onQuoteToggle}
       />
     </section>
   );

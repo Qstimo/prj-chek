@@ -198,8 +198,8 @@ describe('служба саммари', () => {
     suggesterStub.suggest.mockReset();
     suggesterStub.suggest.mockResolvedValue({
       tasks: [
-        { title: 'раз', sourceQuote: null },
-        { title: 'два', sourceQuote: null },
+        { title: 'раз' },
+        { title: 'два' },
       ],
       dropped: 0,
     });
@@ -336,8 +336,9 @@ describe('служба саммари', () => {
 
     /** Ответ OpenAI-совместимого узла: в сеть не ходит ни один тест. */
     function completion(): Response {
+      const content = JSON.stringify({ tasks: [{ title: 'раз', sourceQuote: CREATE_INPUT.text }] });
       return new Response(
-        JSON.stringify({ choices: [{ message: { content: '{"tasks":["раз"]}' } }] }),
+        JSON.stringify({ choices: [{ message: { content } }] }),
         { status: 200 },
       );
     }
@@ -614,7 +615,7 @@ describe('служба саммари', () => {
       const { taskIds, target } = await releaseInput({ label: 'v1.3' });
       const releasedId = taskIds[0]!;
       await service.release(writer(), projectId, summaryId, { taskIds: [releasedId], target });
-      suggesterStub.suggest.mockResolvedValueOnce({ tasks: [{ title: 'Следующая задача', sourceQuote: null }], dropped: 4 });
+      suggesterStub.suggest.mockResolvedValueOnce({ tasks: [{ title: 'Следующая задача' }], dropped: 4 });
 
       const detail = await service.suggest(writer(), projectId, summaryId);
 
@@ -748,7 +749,7 @@ describe('служба саммари', () => {
       });
       const replacement = testDb.appDb.transaction((tx) => kind === 'ручная'
         ? repository.replaceTasks(writer(), tx, projectId, summaryId, { tasks: [{ title: 'Опоздавшая правка' }] })
-        : repository.replaceWithSuggested(writer(), tx, projectId, summaryId, [{ title: 'Опоздавшая разбивка', sourceQuote: null }], {
+        : repository.replaceWithSuggested(writer(), tx, projectId, summaryId, [{ title: 'Опоздавшая разбивка' }], {
           name: 'local', model: 'тест', textUpdatedAt: new Date(), dropped: 0,
         }));
       const outcome = replacement.then(() => null, (cause: unknown) => cause);
@@ -963,9 +964,6 @@ describe('служба саммари', () => {
     });
 
     it('выдержка доезжает до строки черновика', async () => {
-      // Служба передаёт задачи целиком, а не одни формулировки: выдержка
-      // уже проверена вхождением в текст при разборе ответа, второй
-      // проверки не нужно.
       suggesterStub.suggest.mockResolvedValueOnce({
         tasks: [{ title: 'Сделать', sourceQuote: 'обсудили сроки' }],
         dropped: 0,
@@ -977,7 +975,7 @@ describe('служба саммари', () => {
     });
 
     it.each([0, 7])('отброшенные %s сохраняются и читаются новым репозиторием под ролью приложения', async (dropped) => {
-      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'Сохранённая задача', sourceQuote: null }], dropped });
+      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'Сохранённая задача' }], dropped });
       const detail = await service.suggest(writer(), projectId, summaryId);
       expect(detail.suggester?.dropped).toBe(dropped);
       const access = new AccessService(testDb.appDb);
@@ -989,12 +987,12 @@ describe('служба саммари', () => {
     });
 
     it('новая разбивка заменяет число, а отказ сохраняет прежнюю отметку', async () => {
-      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'Задача', sourceQuote: null }], dropped: 7 });
+      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'Задача' }], dropped: 7 });
       await service.suggest(writer(), projectId, summaryId);
       suggesterStub.suggest.mockRejectedValue(unavailable());
       await expect(service.suggest(writer(), projectId, summaryId)).rejects.toThrow();
       expect((await service.findById(writer(), projectId, summaryId)).suggester?.dropped).toBe(7);
-      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'Другая', sourceQuote: null }], dropped: 0 });
+      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'Другая' }], dropped: 0 });
       expect((await service.suggest(writer(), projectId, summaryId)).suggester?.dropped).toBe(0);
     });
 
@@ -1019,7 +1017,7 @@ describe('служба саммари', () => {
       suggesterStub.suggest.mockImplementation(async () => {
         order.push('сеть');
 
-        return { tasks: [{ title: 'раз', sourceQuote: null }], dropped: 0 };
+        return { tasks: [{ title: 'раз' }], dropped: 0 };
       });
       vi.spyOn(audit, 'record').mockImplementation(async (tx, actor, entry) => {
         if (entry.action === AuditAction.SummaryTasksSuggested) {
@@ -1201,7 +1199,7 @@ describe('служба саммари', () => {
       suggesterStub.suggest.mockRejectedValue(unavailable());
       await expect(service.suggest(writer(), projectId, summaryId)).rejects.toThrow();
 
-      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'раз', sourceQuote: null }], dropped: 0 });
+      suggesterStub.suggest.mockResolvedValue({ tasks: [{ title: 'раз' }], dropped: 0 });
 
       await expect(service.suggest(writer(), projectId, summaryId)).resolves.toMatchObject({
         taskCount: 1,

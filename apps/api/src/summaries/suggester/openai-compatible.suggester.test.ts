@@ -90,10 +90,25 @@ afterEach(() => {
 });
 
 describe('адаптер OpenAI-совместимого API', () => {
+  it('сохраняет основание, когда модель сворачивает переносы строк', async () => {
+    okWith(JSON.stringify({ tasks: [{ title: 'Исправить валюту', sourceQuote: 'Нужно исправить валюту.' }] }));
+    expect(await suggester().suggest('Начало.\nНужно\n  исправить валюту.\nКонец.', signal()))
+      .toEqual({ tasks: [{ title: 'Исправить валюту', sourceQuote: 'Нужно\n  исправить валюту.' }], dropped: 0 });
+  });
+
+  it.each([
+    { tasks: ['Исправить валюту'] },
+    { tasks: [{ title: 'Исправить валюту', sourceQuote: 'Выдуманная цитата' }] },
+  ])('не выдаёт успешную разбивку без оснований: %j', async (response) => {
+    okWith(JSON.stringify(response));
+    await expect(suggester().suggest('Обсудили планы.', signal()))
+      .rejects.toMatchObject({ code: SUGGESTER_UNAVAILABLE, message: expect.stringContaining('нет привязки') });
+  });
+
   it('наружу уходит ровно текст саммари и системная инструкция', async () => {
     // Сравнение тела целиком, а не по полям: иначе новое поле уехало бы
     // наружу незамеченным.
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"обсудили сроки"}]}');
 
     await suggester().suggest('обсудили сроки', signal());
 
@@ -117,7 +132,7 @@ describe('адаптер OpenAI-совместимого API', () => {
     // Проверяется переданная настройка, а не поведение: следование
     // переадресации выполняет платформа, и подменённый `fetch` о ней
     // ничего не знает. Запрет живёт ровно в этой строке запроса.
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"обсудили сроки"}]}');
 
     await suggester().suggest('обсудили сроки', signal());
 
@@ -125,7 +140,7 @@ describe('адаптер OpenAI-совместимого API', () => {
   });
 
   it('спрашивает ручку завершений по настроенному адресу', async () => {
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"}]}');
 
     await suggester({ baseUrl: 'http://llm.internal/v1/' }).suggest('текст', signal());
 
@@ -138,7 +153,7 @@ describe('адаптер OpenAI-совместимого API', () => {
   ])('предъявляет ключ по схеме %s', async (authScheme, expected) => {
     // Сегодня настроить Yandex нельзя никакой правкой `.env`: он ждёт
     // `Api-Key`, а адаптер шлёт `Bearer` безусловно (дизайн, 6.1).
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"}]}');
 
     await suggester({ authScheme, apiKey: 'ключ' }).suggest('текст', signal());
 
@@ -146,7 +161,7 @@ describe('адаптер OpenAI-совместимого API', () => {
   });
 
   it('при схеме none заголовка авторизации нет вовсе', async () => {
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"}]}');
 
     await suggester({ authScheme: ModelAuthScheme.None, apiKey: '' }).suggest('текст', signal());
 
@@ -156,7 +171,7 @@ describe('адаптер OpenAI-совместимого API', () => {
   it('при схеме none ключ не предъявляется, даже если он задан', async () => {
     // Схема — решение человека о том, как узел принимает ключ; послать
     // `Bearer` вопреки ей значило бы переспорить настройку.
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"}]}');
 
     await suggester({ authScheme: ModelAuthScheme.None, apiKey: 'секрет' }).suggest(
       'текст',
@@ -168,7 +183,7 @@ describe('адаптер OpenAI-совместимого API', () => {
   });
 
   it('без ключа заголовка нет: пустой Bearer узел вправе отвергнуть', async () => {
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"}]}');
 
     await suggester({ apiKey: '' }).suggest('текст', signal());
 
@@ -179,7 +194,7 @@ describe('адаптер OpenAI-совместимого API', () => {
     // У Yandex каталог стоит внутри имени модели, которое человек вписал
     // целиком, и второе место для того же значения разошлось бы с первым
     // (дизайн, 6.3).
-    const fetchMock = okWith('{"tasks":["раз"]}');
+    const fetchMock = okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"}]}');
 
     await suggester({ folder: 'b1g…' }).suggest('текст', signal());
 
@@ -187,40 +202,12 @@ describe('адаптер OpenAI-совместимого API', () => {
     expect(JSON.stringify(bodyOf(fetchMock))).not.toContain('b1g…');
   });
 
-  it('отдаёт формулировки, выдержки и число отброшенного', async () => {
-    okWith('{"tasks":["раз","раз","два"]}');
+  it('отдаёт формулировки и число отброшенного', async () => {
+    okWith('{"tasks":[{"title":"раз","sourceQuote":"текст"},{"title":"раз","sourceQuote":"текст"},{"title":"два","sourceQuote":"текст"}]}');
 
     expect(await suggester({ maxTasks: 1 }).suggest('текст', signal())).toEqual({
-      tasks: [{ title: 'раз', sourceQuote: null }],
+      tasks: [{ title: 'раз', sourceQuote: 'текст' }],
       dropped: 2,
-    });
-  });
-
-  it('системная инструкция просит формулировку и выдержку из текста', () => {
-    // Выдержка — часть контракта с моделью: без строчки в инструкции
-    // «quote» не приехал бы вовсе, и участок текста у задачи появился бы
-    // только у редких догадливых узлов.
-    expect(SYSTEM_PROMPT).toContain('"quote"');
-    expect(SYSTEM_PROMPT).toContain('{"tasks":[{"title":"формулировка"');
-  });
-
-  it('выдержка, совпадающая с текстом, доезжает до задачи', async () => {
-    okWith('{"tasks":[{"title":"Сделать к пятнице","quote":"нужно сделать к пятнице"}]}');
-
-    expect(await suggester().suggest('нужно сделать к пятнице', signal())).toEqual({
-      tasks: [{ title: 'Сделать к пятнице', sourceQuote: 'нужно сделать к пятнице' }],
-      dropped: 0,
-    });
-  });
-
-  it('выдержка не из присланного текста становится пустой', async () => {
-    // Проверка вхождения — единственный способ не принять выдуманный
-    // «участок»: задача при этом остаётся.
-    okWith('{"tasks":[{"title":"Сделать","quote":"этого в тексте не было"}]}');
-
-    expect(await suggester().suggest('обсудили сроки', signal())).toEqual({
-      tasks: [{ title: 'Сделать', sourceQuote: null }],
-      dropped: 0,
     });
   });
 

@@ -6,7 +6,6 @@ import type {
   TaskSuggesterInfo,
 } from '@cairn/shared';
 
-import type { IActiveQuote } from '@/components/SummaryTaskEditor';
 import type { IReleaseTargetVersion } from '@/components/SummaryReleaseForm';
 
 /** Пропсы экрана одного саммари. */
@@ -84,15 +83,6 @@ export interface ITasksProps {
   isActing: boolean;
   /** Отказ действия над задачами. */
   actionError?: string;
-  /**
-   * Открытая выдержка: одна на весь экран, держит её `SummaryBody`.
-   *
-   * Приходит и уходит сюда же, в переключатель: блок владеет всеми
-   * тремя списками задач, но решает, что открыто, не он.
-   */
-  activeQuote: IActiveQuote | null;
-  /** Переключить участок текста: одна точка правды на весь экран. */
-  onQuoteToggle: (id: string, quote: string) => void;
 }
 
 /** Пропсы списка отложенных задач. */
@@ -102,12 +92,6 @@ export interface IArchivedProps {
   onRestore: (taskIds: string[]) => void;
   onDelete: (taskIds: string[]) => void;
   isBusy?: boolean;
-  /**
-   * Открытая выдержка и её переключатель — общие на весь экран: блок
-   * только показывает, решает `SummaryBody`.
-   */
-  activeQuote: IActiveQuote | null;
-  onQuoteToggle: (id: string, quote: string) => void;
 }
 
 /** Пропсы списка уехавших задач. */
@@ -116,9 +100,6 @@ export interface IReleasedProps {
   tasks: SummaryTask[];
   /** Проект нужен ссылке на версию: роадмап живёт под проектом. */
   projectId: string;
-  /** Открытая выдержка и её переключатель — общие на весь экран. */
-  activeQuote: IActiveQuote | null;
-  onQuoteToggle: (id: string, quote: string) => void;
 }
 
 /** Пропсы панели релиза. */

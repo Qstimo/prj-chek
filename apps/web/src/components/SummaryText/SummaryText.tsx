@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { TEXT_TEXTS } from './constants';
-import { findQuoteRange } from './quote-range';
 import type { IProps } from './types';
 
 /** Чем кончилось копирование: сказать надо и про успех, и про отказ. */
@@ -20,38 +19,16 @@ enum CopyOutcome {
  * от человека и может содержать что угодно, а разметка из него не
  * получается никогда (дизайн, раздел 5.6, пункт 4).
  */
-export function SummaryText({ text, chronicleHref, highlight = null, actions }: IProps) {
+export function SummaryText({ text, chronicleHref, actions, selection }: IProps) {
   const [outcome, setOutcome] = useState<CopyOutcome>();
-  const panel = useRef<HTMLPreElement>(null);
-  const mark = useRef<HTMLElement>(null);
+  const highlight = useRef<HTMLElement>(null);
+  const start = selection ? text.indexOf(selection.quote) : -1;
 
-  // Поиск — в памяти по содержимому, а не на каждый рендер: панель
-  // перерисовывается на каждое копирование и на смену бирки исхода, а
-  // текст с выдержкой при этом не меняются. Не нашлась — честный
-  // `null`: текст правили после разбивки, и выдумывать положение
-  // панель не имеет права.
-  const range = useMemo(
-    () => (highlight === null ? null : findQuoteRange(text, highlight.quote)),
-    [text, highlight?.quote],
-  );
-
-  // Прокрутка — арифметикой по собственному скроллу панели, а не
-  // `scrollIntoView`: тот крутит и прокрутителя за пределами панели, и
-  // страница прыгала к тексту, дёргая соседнюю колонку задач. Записи
-  // `scrollTop` браузер сам ограничивает диапазоном прокрутки.
-  // В зависимостях — `id` активной строки, а не только выдержка: у двух
-  // задач бывает одинаковый фрагмент, и переключение между ними обязано
-  // заново приводить панель к фрагменту.
-  useLayoutEffect(() => {
-    const scrollable = panel.current;
-    const target = mark.current;
-
-    if (scrollable === null || target === null) {
-      return;
-    }
-
-    scrollable.scrollTop = target.offsetTop - scrollable.clientHeight / 2 + target.offsetHeight / 2;
-  }, [highlight?.id, highlight?.quote, text]);
+  useEffect(() => {
+    if (start < 0) return;
+    highlight.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    highlight.current?.focus({ preventScroll: true });
+  }, [selection, start]);
 
   async function copy(): Promise<void> {
     try {
@@ -85,36 +62,15 @@ export function SummaryText({ text, chronicleHref, highlight = null, actions }: 
           высоту целиком, а не растянуть страницу — иначе соседняя колонка
           с задачами уезжает за край у часового созвона (дизайн, 4.2).
           `16rem` — то, что над текстом: полоса навигации, шапка страницы
-          и собственная кнопочная строка.
-
-          `relative` — контекст `offsetParent` для фрагмента: без него
-          `offsetTop` отсчитывался бы от документа, и арифметика
-          прокрутки панели уходила бы мимо. */}
-      <pre
-        ref={panel}
-        className="relative max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-surface p-3 text-sm lg:max-h-[calc(100vh-16rem)]"
-      >
-        {range === null ? (
-          text
-        ) : (
-          // Фрагмент — `<mark>` значением: выдержка пришла из вывода
-          // модели, и доверять ей разметку нельзя, как и формулировку.
-          // Цвета заданы явно для обеих тем: умолчание UA красит `mark`
-          // чёрным по жёлтому, и в тёмной теме контраст падал ниже
-          // нормы. Гамма — amber от предупреждений проекта, без полей
-          // и блочности: подсветка не имеет права менять геометрию
-          // текста.
-          <>
-            {text.slice(0, range.start)}
-            <mark
-              ref={mark}
-              className="rounded-sm bg-amber-300/70 text-amber-950 dark:bg-amber-500/30 dark:text-foreground"
-            >
-              {text.slice(range.start, range.end)}
-            </mark>
-            {text.slice(range.end)}
-          </>
-        )}
+          и собственная кнопочная строка. */}
+      <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-surface p-3 text-sm lg:max-h-[calc(100vh-16rem)]">
+        {selection && start >= 0 ? <>
+          {text.slice(0, start)}
+          <mark ref={highlight} tabIndex={-1} className="scroll-mt-[calc(6rem+var(--summary-header-h,0px))] rounded-sm bg-amber-300/70 text-amber-950 outline-primary dark:bg-amber-500/30 dark:text-foreground">
+            {text.slice(start, start + selection.quote.length)}
+          </mark>
+          {text.slice(start + selection.quote.length)}
+        </> : text}
       </pre>
 
       <Link href={chronicleHref} className="text-sm text-muted-foreground hover:underline">

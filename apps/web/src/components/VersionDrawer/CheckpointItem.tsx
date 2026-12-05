@@ -58,6 +58,7 @@ export function CheckpointItem({
   const explanation =
     'Версия выпущена, но чекпоинт не закрыт. Незавершённые задачи можно перенести в следующую версию.';
   const doneClassName = checkpoint.isDone ? 'text-muted-foreground line-through' : '';
+  const assignees = checkpoint.assignees ?? [];
   // Неизвестный идентификатор пропускается молча: платформу могли
   // удалить, а закэшированный ответ ещё помнит тег.
   const tags = checkpoint.platformIds
@@ -95,9 +96,9 @@ export function CheckpointItem({
           </label>
         )}
 
-        {checkpoint.assignees.length > 0 && (
+        {assignees.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            Исполнитель: {checkpoint.assignees.join(', ')}
+            Исполнитель: {assignees.join(', ')}
           </p>
         )}
 

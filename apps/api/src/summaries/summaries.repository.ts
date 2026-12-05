@@ -341,21 +341,19 @@ export class SummariesRepository {
     tx: Transaction,
     projectId: string,
     summaryId: string,
-    tasks: { title: string; sourceQuote: string | null }[],
+    titles: (string | { title: string; sourceQuote?: string })[],
     stamp: { name: string; model: string; textUpdatedAt: Date; dropped: number },
   ): Promise<SummaryDetail> {
     await this.requireForWrite(subject, tx, projectId, summaryId);
     await this.lockSummary(tx, projectId, summaryId);
 
-    if (tasks.length > 0) {
+    if (titles.length > 0) {
       await this.clearTasks(tx, summaryId, SummaryTaskState.Active);
       await tx.insert(summaryTaskDrafts).values(
-        tasks.map((task, index) => ({
+        titles.map((title, index) => ({
           summaryId,
-          title: task.title,
-          // Выдержка уже проверена вхождением в текст при разборе ответа:
-          // сюда она приезжает либо годной, либо пустой.
-          sourceQuote: task.sourceQuote,
+          title: typeof title === 'string' ? title : title.title,
+          sourceQuote: typeof title === 'string' ? null : title.sourceQuote ?? null,
           url: null,
           position: index + 1,
           origin: SummaryTaskOrigin.Model,

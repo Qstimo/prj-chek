@@ -30,7 +30,7 @@ import { Drawer, DrawerWidth } from '@/components/Drawer';
 import { Loader } from '@/components/Loader';
 import { SummaryRecording } from '@/components/SummaryRecording';
 import { SummaryText } from '@/components/SummaryText';
-import type { IActiveQuote } from '@/components/SummaryTaskEditor';
+import { SummarySourceContext } from '@/components/SummaryText/TaskSourceActions';
 import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 
 import { SUMMARY_TEXTS, failureMessageOf, releaseBlockedNoteOf, stateBadgesOf } from '../constants';
@@ -82,6 +82,7 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   const updateEntry = useMutationUpdateChronicleEntry(projectId);
   const retryTranscription = useMutationRetryTranscription();
   const [isEditing, setIsEditing] = useState(false);
+  const [selection, setSelection] = useState<{ quote: string; key: number; taskId?: string }>();
   const [hasUnsavedTasks, setHasUnsavedTasks] = useState(false);
   // Отмеченные задачи, ждущие панели релиза. Список, а не признак
   // «панель открыта»: в ручку уедет ровно то, что было отмечено в момент
@@ -93,22 +94,6 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   // прилипает под шапкой на эту высоту, иначе встаёт за ней.
   const [header, setHeader] = useState<HTMLElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
-  // Открытая выдержка — одна на весь экран, и живёт она здесь: текст
-  // слева и задачи справа читают один факт, и держатель у него один.
-  // Идентификация — по `id` строки, не по тексту выдержки: у двух задач
-  // бывает одинаковый фрагмент, и переключение по тексту выключало бы
-  // обе. Новая разбивка приносит новые строки — старый `id` ни с кем не
-  // совпадёт, и состояние честно молчит, пока его не выберут заново.
-  const [activeQuote, setActiveQuote] = useState<IActiveQuote | null>(null);
-
-  // Клик по закрытой строке открывает её, по открытой — закрывает, по
-  // другой — переключает: прежняя закрывается, подсветка уезжает на
-  // новый фрагмент. Решение здесь, а не в карточках: они только зовут.
-  function toggleQuote(id: string, quote: string): void {
-    setActiveQuote((current) =>
-      current !== null && current.id === id && current.quote === quote ? null : { id, quote },
-    );
-  }
 
   useLayoutEffect(() => {
     if (!header) {
@@ -145,26 +130,26 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
   // Отказ любого из трёх действий называется одной строкой: они стоят в
   // одной полосе, и три места для одного отказа заняли бы её целиком.
   const actionError = describeApiError(archive.error ?? restore.error ?? remove.error);
-
-  // Подсветка живёт, только пока жива её строка: черновик могли
-  // пересобрать разбивкой, а строку — удалить, и панель обязана погаснуть
-  // сразу при отрисовке, а не показывать место, на которое больше некому
-  // ссылаться. Поэтому проверка — выводом по ТЕКУЩИМ задачам, а не
-  // эффектом, который догадывался бы постфактум.
-  const openQuoteRow =
-    activeQuote === null
-      ? undefined
-      : summary.tasks.find(
-          (task) => task.id === activeQuote.id && task.sourceQuote === activeQuote.quote,
-        );
-  const highlight =
-    activeQuote !== null && openQuoteRow !== undefined
-      ? { id: activeQuote.id, quote: activeQuote.quote }
-      : null;
+  const visibleSelection = selection && (
+    selection.taskId === undefined || summary.tasks.some((task) => task.id === selection.taskId)
+  )
+    ? selection
+    : undefined;
 
   return (
     // Измеренная высота раздаётся вниз переменной: прилипшие слои ниже
     // встают под шапкой, не зная, из чего она сложилась.
+    <SummarySourceContext.Provider value={{
+      text: summary.text,
+      onNavigate: (quote, taskId) => setSelection((previous) => ({
+        quote,
+        taskId,
+        key: (previous?.key ?? 0) + 1,
+      })),
+      onRemoveTask: (taskId) => setSelection((previous) =>
+        previous?.taskId === taskId ? undefined : previous,
+      ),
+    }}>
     <div
       className="space-y-6"
       style={{ '--summary-header-h': `${headerHeight}px` } as React.CSSProperties}
@@ -199,8 +184,8 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
             <h2 className="text-lg font-medium">{SUMMARY_TEXTS.textHeading}</h2>
             <SummaryText
               text={summary.text}
+              selection={visibleSelection}
               chronicleHref={`/projects/${projectId}/chronicle`}
-              highlight={highlight}
               actions={
                 <button
                   type="button"
@@ -250,8 +235,6 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
             releaseBlockedNote={releaseBlockedNoteOf(sections.data[Section.Roadmap])}
             isActing={isActing}
             actionError={actionError}
-            activeQuote={activeQuote}
-            onQuoteToggle={toggleQuote}
           />
           {hasTracker && !canExport && canRelease && (
             <p className="text-sm text-muted-foreground">
@@ -329,5 +312,6 @@ export function SummaryBody({ projectId, summaryId }: IBodyProps) {
         />
       </Drawer>
     </div>
+    </SummarySourceContext.Provider>
   );
 }

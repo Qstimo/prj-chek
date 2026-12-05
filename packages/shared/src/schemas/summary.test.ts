@@ -4,7 +4,6 @@ import { PlatformKind, SummaryTaskOrigin, SummaryTaskState, TranscriberKind, Tra
 import { MAX_CHRONICLE_CONTENT_CHARS } from './chronicle';
 import {
   MAX_SUMMARY_TASKS,
-  MAX_TASK_SOURCE_QUOTE,
   normalizeSummaryText,
   summaryCreateSchema,
   summaryDetailSchema,
@@ -270,32 +269,24 @@ describe('поля чекпоинта в черновике', () => {
     expect(parsed.tasks[0]?.sourceQuote).toBe('решили: надо сделать к пятнице');
   });
 
-  it('у задачи без выдержки она пуста, а не отсутствует', () => {
-    // Тот же довод, что у ссылки: у строк от человека и у прежних разбивок
-    // выдержки нет, но в выдаче поле обязано быть — иначе клиент различал
-    // бы «пусто» и «неизвестно».
-    expect(() =>
-      summaryDetailSchema.parse({
-        ...DETAIL,
-        tasks: [
-          {
-            id: ID,
-            title: 'Сделать',
-            position: 1,
-            origin: SummaryTaskOrigin.Human, state: SummaryTaskState.Active, releasedVersionId: null, releasedVersionLabel: null,
-            url: null,
-            platformIds: [],
-          },
-        ],
-      }),
-    ).toThrow();
-  });
-
-  it('предел выдержки назван константой', () => {
-    // Выдержка — дословный участок, а не пересказ: длиннее двух тысяч
-    // знаков модель не обязана называть ничего. Предел виден обеим
-    // сторонам, потому что живёт в shared, а не в адаптере API.
-    expect(MAX_TASK_SOURCE_QUOTE).toBe(2000);
+  it('принимает прежнюю задачу без поля цитаты', () => {
+    const parsed = summaryDetailSchema.parse({
+      ...DETAIL,
+      tasks: [
+        {
+          id: ID,
+          title: 'Сделать',
+          position: 1,
+          origin: SummaryTaskOrigin.Human,
+          state: SummaryTaskState.Active,
+          releasedVersionId: null,
+          releasedVersionLabel: null,
+          url: null,
+          platformIds: [],
+        },
+      ],
+    });
+    expect(parsed.tasks[0]?.sourceQuote).toBeUndefined();
   });
 
   it('деталь несёт платформы проекта для чипов', () => {

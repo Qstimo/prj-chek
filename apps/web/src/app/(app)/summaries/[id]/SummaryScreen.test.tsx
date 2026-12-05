@@ -946,134 +946,28 @@ describe('архив и уехавшие задачи саммари', () => {
     expect(screen.queryByRole('button', { name: /^Перенесены в задачи/ })).not.toBeInTheDocument();
   });
 
-  it('в архиве у строки с выдержкой кнопка раскрывает её и подсвечивает текст', async () => {
-    // Просьба владельца: сверяться с текстом по отложенной задаче так же
-    // нужно, как по активной, — выдержка у строки уже есть.
-    const QUOTED_ARCHIVED = { ...ARCHIVED_TASK, sourceQuote: 'второстепенное отложили' };
-
+  it.each([
+    ['Архив (1)', ARCHIVED_TASK],
+    ['Перенесены в задачи / релизы (1)', RELEASED_TASK],
+  ] as const)('раздел «%s» показывает оригинал и ведёт к тексту', async (section, task) => {
+    const sourceQuote = 'перенести проверку на пятницу';
     renderScreen(
       {
         ...ALL_STATES,
-        text: 'обсудили: сделать главное, второстепенное отложили',
-        tasks: [ACTIVE_TASK, QUOTED_ARCHIVED],
+        text: 'обсудили: ' + sourceQuote,
+        tasks: [ACTIVE_TASK, { ...task, sourceQuote }],
       },
       LOCAL_SUGGESTER,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Архив (1)' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
-
-    // Выдержка — под строкой, как у активных карточек, и в тексте —
-    // одна копия в `<mark>`: двух открытых выдержек на экране не бывает.
-    expect(screen.getAllByText('второстепенное отложили')).toHaveLength(2);
-    expect(document.querySelector('mark')).toHaveTextContent('второстепенное отложили');
-    expect(screen.getByRole('button', { name: 'Скрыть' })).toHaveAttribute('aria-expanded', 'true');
-
-    // Повторный клик снимает и раскрытие, и подсветку.
-    await userEvent.click(screen.getByRole('button', { name: 'Скрыть' }));
-
+    await userEvent.click(screen.getByRole('button', { name: section }));
+    const row = within(screen.getByText(task.title).closest('li')!);
+    await userEvent.click(row.getByRole('button', { name: 'Показать оригинал' }));
+    expect(row.getByRole('blockquote')).toHaveTextContent(sourceQuote);
     expect(document.querySelector('mark')).toBeNull();
-    expect(screen.queryByText('второстепенное отложили')).not.toBeInTheDocument();
-  });
 
-  it('у ручной и без выдержки строк архива кнопки нет', async () => {
-    // Ссылаться не на что: у строки от человека участка не бывает, у
-    // модельной без выдержки — модель его не назвала.
-    renderScreen(
-      {
-        ...ALL_STATES,
-        tasks: [
-          ACTIVE_TASK,
-          { ...ARCHIVED_TASK, origin: SummaryTaskOrigin.Human, sourceQuote: null },
-        ],
-      },
-      LOCAL_SUGGESTER,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Архив (1)' }));
-
-    expect(screen.queryByRole('button', { name: 'Участок текста' })).not.toBeInTheDocument();
-  });
-
-  it('уехавшая строка с выдержкой тоже ведёт к тексту', async () => {
-    const QUOTED_RELEASED = { ...RELEASED_TASK, sourceQuote: 'уехавшее уже' };
-
-    renderScreen(
-      {
-        ...ALL_STATES,
-        text: 'обсудили: уехавшее уже в прошлой версии',
-        tasks: [ACTIVE_TASK, QUOTED_RELEASED],
-      },
-      LOCAL_SUGGESTER,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Перенесены в задачи / релизы (1)' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
-
-    expect(screen.getAllByText('уехавшее уже')).toHaveLength(2);
-    expect(document.querySelector('mark')).toHaveTextContent('уехавшее уже');
-  });
-
-  it('открытие выдержки в архиве закрывает раскрытую строку редактора', async () => {
-    // Одна открытая выдержка на весь экран: подсветка в тексте одна, и
-    // две раскрытые карточки разных строк читались бы как две подсветки.
-    const QUOTED_ACTIVE = { ...ACTIVE_TASK, sourceQuote: 'сделать главное' };
-    const QUOTED_ARCHIVED = { ...ARCHIVED_TASK, sourceQuote: 'второстепенное отложили' };
-
-    renderScreen(
-      {
-        ...ALL_STATES,
-        text: 'обсудили: сделать главное, второстепенное отложили',
-        tasks: [QUOTED_ACTIVE, QUOTED_ARCHIVED],
-      },
-      LOCAL_SUGGESTER,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
-
-    // Выдержка показана и в карточке, и в тексте: две копии одного
-    // факта, и обе честные.
-    expect(screen.getAllByText('сделать главное')).toHaveLength(2);
-    expect(document.querySelector('mark')).toHaveTextContent('сделать главное');
-
-    await userEvent.click(screen.getByRole('button', { name: 'Архив (1)' }));
-    // У закрытой строки кнопка вернулась к «Участку текста», и в архиве
-    // она теперь единственная с таким именем.
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
-
-    expect(screen.queryByText('сделать главное')).not.toBeInTheDocument();
-    expect(screen.getAllByText('второстепенное отложили')).toHaveLength(2);
-    expect(document.querySelector('mark')).toHaveTextContent('второстепенное отложили');
-  });
-
-  it('кнопка «Участок текста» у активной строки подсвечивает текст саммари', async () => {
-    // Первая половина просьбы владельца: клик — это переход к тексту,
-    // а не только раскрытие выдержки под карточкой.
-    const QUOTED_ACTIVE = { ...ACTIVE_TASK, sourceQuote: 'сделать главное' };
-
-    renderScreen(
-      {
-        ...ALL_STATES,
-        text: 'обсудили: сделать главное к пятнице',
-        tasks: [QUOTED_ACTIVE],
-      },
-      LOCAL_SUGGESTER,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
-
-    expect(screen.getAllByText('сделать главное')).toHaveLength(2);
-    expect(document.querySelector('mark')).toHaveTextContent('сделать главное');
-    // Кнопка называет своё состояние читалке, как всякий раскрытель.
-    expect(screen.getByRole('button', { name: 'Скрыть' })).toHaveAttribute('aria-expanded', 'true');
-
-    await userEvent.click(screen.getByRole('button', { name: 'Скрыть' }));
-
-    expect(document.querySelector('mark')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Участок текста' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    await userEvent.click(row.getByRole('button', { name: 'Показать в саммари' }));
+    expect(document.querySelector('mark')).toHaveTextContent(sourceQuote);
   });
 
   it('локальное удаление открытой строки гасит подсветку сразу', async () => {
@@ -1091,7 +985,7 @@ describe('архив и уехавшие задачи саммари', () => {
       LOCAL_SUGGESTER,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Показать в саммари' }));
 
     expect(document.querySelector('mark')).not.toBeNull();
 
@@ -1114,7 +1008,7 @@ describe('архив и уехавшие задачи саммари', () => {
     };
     const view = renderScreen(detail, LOCAL_SUGGESTER);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Показать в саммари' }));
 
     expect(document.querySelector('mark')).not.toBeNull();
 
@@ -1139,7 +1033,7 @@ describe('архив и уехавшие задачи саммари', () => {
     const view = renderScreen(detail, LOCAL_SUGGESTER);
 
     await userEvent.click(screen.getByRole('button', { name: 'Архив (1)' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Участок текста' }));
+    await userEvent.click(within(screen.getByText(ARCHIVED_TASK.title).closest('li')!).getByRole('button', { name: 'Показать в саммари' }));
 
     expect(document.querySelector('mark')).not.toBeNull();
 
@@ -1152,43 +1046,4 @@ describe('архив и уехавшие задачи саммари', () => {
     expect(document.querySelector('mark')).toBeNull();
   });
 
-  it('у ручной строки с непустой выдержкой в архиве кнопки нет', async () => {
-    // Схема выдержку у ручной строки не запрещает, но участок текста
-    // называет только модель: ссылаться не на что, и кнопка у такой
-    // строки обещала бы то, чего не бывает.
-    renderScreen(
-      {
-        ...ALL_STATES,
-        text: 'обсудили: второстепенное отложили',
-        tasks: [
-          ACTIVE_TASK,
-          { ...ARCHIVED_TASK, origin: SummaryTaskOrigin.Human, sourceQuote: 'второстепенное отложили' },
-        ],
-      },
-      LOCAL_SUGGESTER,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Архив (1)' }));
-
-    expect(screen.queryByRole('button', { name: 'Участок текста' })).not.toBeInTheDocument();
-  });
-
-  it('у ручной строки с непустой выдержкой уехавших кнопки нет', async () => {
-    // Тот же довод, что и для архива: ручная строка участка не имеет.
-    renderScreen(
-      {
-        ...ALL_STATES,
-        text: 'обсудили: уехавшее уже',
-        tasks: [
-          ACTIVE_TASK,
-          { ...RELEASED_TASK, origin: SummaryTaskOrigin.Human, sourceQuote: 'уехавшее уже' },
-        ],
-      },
-      LOCAL_SUGGESTER,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Перенесены в задачи / релизы (1)' }));
-
-    expect(screen.queryByRole('button', { name: 'Участок текста' })).not.toBeInTheDocument();
-  });
 });

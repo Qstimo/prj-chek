@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { FormError } from '../FormError';
 import { TaskRow } from './TaskRow';
 import { EDITOR_TEXTS, deleteQuestionOf, selectedNoteOf } from './constants';
-import { isQuoteOpenOf, type IDraftTask, type IProps } from './types';
+import type { IDraftTask, IProps } from './types';
 
 /**
  * Загруженный набор в виде строк черновика.
@@ -31,11 +31,9 @@ function draftOf(tasks: SummaryTask[], platforms: Platform[]): IDraftTask[] {
     key: task.id,
     id: task.id,
     title: task.title,
+    sourceQuote: task.sourceQuote,
     isFromModel: task.origin === SummaryTaskOrigin.Model,
     url: task.url ?? '',
-    // Выдержка переносится как есть: она не редактируется, и её пустота
-    // уже объяснена контрактом.
-    sourceQuote: task.sourceQuote,
     platformIds: task.platformIds.filter((platformId) => known.has(platformId)),
   }));
 }
@@ -49,7 +47,7 @@ function draftOf(tasks: SummaryTask[], platforms: Platform[]): IDraftTask[] {
  */
 function signatureOf(tasks: IDraftTask[]): string {
   return JSON.stringify(
-    tasks.map((task) => [task.id ?? '', task.title, task.url, task.platformIds]),
+    tasks.map((task) => [task.id ?? '', task.title, task.url, task.platformIds, task.sourceQuote]),
   );
 }
 
@@ -119,8 +117,6 @@ export function SummaryTaskEditor({
   onDirtyChange,
   isSaving = false,
   error,
-  activeQuote,
-  onQuoteToggle,
 }: IProps) {
   const loaded = draftOf(tasks, platforms);
   const signature = signatureOf(loaded);
@@ -187,12 +183,8 @@ export function SummaryTaskEditor({
     nextKey.current += 1;
     const key = `new-${nextKey.current}`;
 
-    // Без `id` и без метки модели: строку набирает человек, и участка
-    // текста за ней не стоит.
-    update([
-      ...draft,
-      { key, title: '', isFromModel: false, url: '', platformIds: [], sourceQuote: null },
-    ]);
+    // Без `id` и без метки модели: строку набирает человек.
+    update([...draft, { key, title: '', isFromModel: false, url: '', platformIds: [] }]);
     setFocusKey(key);
   }
 
@@ -362,22 +354,8 @@ export function SummaryTaskEditor({
                 )
               }
               urlError={urlErrorOf(task.url)}
-              isQuoteOpen={isQuoteOpenOf(activeQuote, task)}
-              onQuoteToggle={onQuoteToggle}
               onMove={(step) => move(index, step)}
-              onRemove={() => {
-                // Локальное удаление строки с открытой выдержкой обязано
-                // закрыть её тем же переключателем, которым открывали:
-                // черновик правится в памяти, до «Сохранить», и сервер о
-                // строке ещё знает — подсветка в тексте не должна
-                // пережить строку, на которую ссылается. Перемещение и
-                // добавление этого не требуют: строка при них жива.
-                if (isQuoteOpenOf(activeQuote, task)) {
-                  onQuoteToggle(task.id ?? '', task.sourceQuote ?? '');
-                }
-
-                update(draft.filter((item) => item.key !== task.key));
-              }}
+              onRemove={() => update(draft.filter((item) => item.key !== task.key))}
             />
           ))}
         </ul>

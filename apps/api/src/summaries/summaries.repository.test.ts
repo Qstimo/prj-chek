@@ -425,6 +425,23 @@ describe('репозиторий саммари', () => {
   });
 
   describe('замена черновика', () => {
+    it('сохраняет основание при редактировании формулировки', async () => {
+      const summaryId = await createSummary();
+      const suggested = await testDb.db.transaction((tx) =>
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId,
+          [{ title: 'Исходная формулировка', sourceQuote: 'Дословное основание' }],
+          { name: 'external', model: 'test', textUpdatedAt: new Date(), dropped: 0 }),
+      );
+      expect(suggested.tasks[0]?.sourceQuote).toBe('Дословное основание');
+      const taskId = suggested.tasks[0]!.id;
+      const detail = await testDb.db.transaction((tx) =>
+        repository.replaceTasks(admin(), tx, projectId, summaryId, {
+          tasks: [{ id: taskId, title: 'Новая формулировка' }],
+        }),
+      );
+      expect(detail.tasks[0]?.sourceQuote).toBe('Дословное основание');
+    });
+
     it('нумерует позиции по порядку массива', async () => {
       // Позиции не принимаются от клиента: второе место для порядка
       // разошлось бы с первым.
@@ -539,7 +556,7 @@ describe('репозиторий саммари', () => {
 
       const result = await testDb.db.transaction((tx) => kind === 'ручная правка'
         ? repository.replaceTasks(admin(), tx, projectId, summaryId, { tasks: [{ title: 'Новое' }] })
-        : repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Новое', sourceQuote: null }], { ...STAMP, dropped: 7 }));
+        : repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Новое' }], { ...STAMP, dropped: 7 }));
       expect(result).toMatchObject({ taskCount: 1, archivedCount: 1, releasedCount: 1 });
       expect(result.tasks.find((task) => task.id === activeId)).toBeUndefined();
       expect(result.tasks).toEqual(expect.arrayContaining([
@@ -836,7 +853,7 @@ describe('репозиторий саммари', () => {
       const summaryId = await createSummary();
 
       const detail = await testDb.db.transaction((tx) =>
-        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Задача', sourceQuote: null }], STAMP),
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Задача' }], STAMP),
       );
 
       expect(detail.tasks[0]?.url).toBeNull();
@@ -852,7 +869,7 @@ describe('репозиторий саммари', () => {
       const detail = await testDb.db.transaction((tx) =>
         repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [
           { title: 'Сделать', sourceQuote: 'нужно сделать к пятнице' },
-          { title: 'Проверить', sourceQuote: null },
+          { title: 'Проверить' },
         ], STAMP),
       );
 
@@ -871,7 +888,7 @@ describe('репозиторий саммари', () => {
       );
 
       await testDb.db.transaction((tx) =>
-        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Новая', sourceQuote: null }], STAMP),
+        repository.replaceWithSuggested(admin(), tx, projectId, summaryId, [{ title: 'Новая' }], STAMP),
       );
 
       expect(await testDb.rowsOf(summaryTaskPlatforms)).toHaveLength(0);

@@ -1,8 +1,9 @@
 'use client';
 
 import { MAX_SUMMARY_TASK_TITLE } from '@cairn/shared';
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 
+import { SummarySourceContext, TaskSourceActions } from '../SummaryText/TaskSourceActions';
 import { TaskDetails } from './TaskDetails';
 import { EDITOR_TEXTS } from './constants';
 import type { IRowProps } from './types';
@@ -20,17 +21,11 @@ import type { IRowProps } from './types';
  * Формулировка живёт в поле ввода и выводится значением, а не
  * разметкой: вывод модели недоверен, и ни Markdown-рендера, ни
  * `dangerouslySetInnerHTML` здесь быть не должно (дизайн, раздел 5.6).
- * Выдержка — тем же правилом: значением.
  *
  * Предел длины держит само поле: `400` от zod пришёл бы с кодом, которого
  * карта отказов не знает, и человек увидел бы общее сообщение сервера
  * вместо объяснения. Обрезание моделью (`MAX_TASK_TITLE` в разборе
  * ответа) этого не заменяет — руками дописать длиннее можно.
- *
- * Выдержка показывается во всех трёх списках задач — в редакторе,
- * архиве и уехавших, — и открытость у всех одна: решает экран
- * (`activeQuote`), а не карточка, чтобы раскрытие и подсветка текста
- * не расходились по строкам.
  */
 export function TaskRow({
   task,
@@ -44,12 +39,11 @@ export function TaskRow({
   onUrlChange,
   onPlatformsChange,
   urlError,
-  isQuoteOpen,
-  onQuoteToggle,
   onMove,
   onRemove,
 }: IRowProps) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const source = useContext(SummarySourceContext);
 
   useEffect(() => {
     if (shouldFocus) {
@@ -59,6 +53,7 @@ export function TaskRow({
 
   return (
     <li className="space-y-2 rounded-md border border-border p-3">
+      <TaskSourceActions task={task} />
       <div className="flex flex-wrap items-start gap-2">
         {/* Отметка слева: она говорит, над чем сработает следующее
             действие полосы. Несохранённая строка не отмечается — ручкам
@@ -105,7 +100,10 @@ export function TaskRow({
           </button>
           <button
             type="button"
-            onClick={onRemove}
+            onClick={() => {
+              if (task.id) source?.onRemoveTask?.(task.id);
+              onRemove();
+            }}
             className="rounded-md border border-border px-2 py-1 text-xs"
           >
             {EDITOR_TEXTS.remove}
@@ -115,35 +113,6 @@ export function TaskRow({
 
       {task.isFromModel && (
         <p className="text-xs text-muted-foreground">{EDITOR_TEXTS.modelMark}</p>
-      )}
-
-      {task.isFromModel && task.sourceQuote !== null && (
-        <div className="space-y-1">
-          {/* Переключатель зовет наружу, а не крутит локальное
-              состояние: раскрытие карточки и подсветка фрагмента в
-              тексте — один факт, и держатель у него один. Идёт `id`
-              строки, а не выдержка: у двух задач бывает одинаковый
-              фрагмент, и переключение по тексту выключало бы обе. */}
-          <button
-            type="button"
-            aria-expanded={isQuoteOpen}
-            onClick={() => onQuoteToggle(task.id ?? '', task.sourceQuote ?? '')}
-            className="rounded-md border border-border px-2 py-1 text-xs"
-          >
-            {isQuoteOpen ? EDITOR_TEXTS.quoteHide : EDITOR_TEXTS.quoteToggle}
-          </button>
-
-          {isQuoteOpen && (
-            // Цитата: левая кайма и приглушённый текст. Значением, без
-            // Markdown и dangerouslySetInnerHTML — выдержка пришла из
-            // вывода модели, и доверять ей разметку нельзя. Перенос по
-            // любому символу: длинный безпробельный токен не имеет
-            // права вываливать карточку вбок.
-            <blockquote className="min-w-0 break-words [overflow-wrap:anywhere] whitespace-pre-wrap border-l-2 border-border pl-3 text-sm text-muted-foreground">
-              {task.sourceQuote}
-            </blockquote>
-          )}
-        </div>
       )}
 
       <TaskDetails
