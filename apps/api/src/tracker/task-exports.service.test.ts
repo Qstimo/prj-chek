@@ -6,6 +6,7 @@ import {
   TRACKER_NOT_CONFIGURED,
   TRACKER_REJECTED,
   TRACKER_UNAVAILABLE,
+  TRACKER_LINK_INVALID,
   TRACKER_LINK_REQUIRED,
   TaskExportOutcome,
   TaskOrigin,
@@ -255,6 +256,30 @@ describe('выгрузка задач в трекер', () => {
       expect(readTaskLink).toHaveBeenCalledTimes(3);
       expect(await testDb.db.select().from(taskExports)).toHaveLength(1);
       expect((await auditRows()).map((row) => row.action)).toEqual([AuditAction.TaskTrackerLinked]);
+    });
+
+    it('построчный отказ связывания не портит итог синхронизации', async () => {
+      // TRACKER_LINK_INVALID — код строки, а не канала: ссылка **этой**
+      // задачи указывает не на пространство/доску/проект привязки, либо
+      // задачи там нет. Поднять его в итог значило бы объявить неудачной
+      // синхронизацию, в которой все зеркала опросились успешно.
+      await grant(AccessLevel.Write);
+      await bind();
+      const broken = await seedTask('Чужая ссылка', 'https://app.weeek.net/ws/9999/task/888');
+      const fine = await seedTask('Своя ссылка', STATE.externalUrl);
+      // Отказ определяется по ссылке, а не по порядку обхода.
+      readTaskLink.mockImplementation(async (url: string) => {
+        if (url.includes('/ws/9999/')) {
+          throw new TrackerFailure(TRACKER_LINK_INVALID, 'чужое пространство');
+        }
+
+        return STATE;
+      });
+
+      expect(await service.linkUnlinkedForProject(member(), projectId)).toBeNull();
+      expect(readTaskLink).toHaveBeenCalledTimes(2);
+      expect(await exportRow(broken)).toBeUndefined();
+      expect((await exportRow(fine))?.externalId).toBe(STATE.externalId);
     });
   });
 

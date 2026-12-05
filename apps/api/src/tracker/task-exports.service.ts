@@ -16,9 +16,10 @@ import {
   BadRequestException,
   ConflictException,
   HttpException,
+  Injectable,
+  Logger,
   NotFoundException,
   Inject,
-  Injectable,
 } from '@nestjs/common';
 
 import type { RequestSubject } from '../access/access.types';
@@ -109,6 +110,8 @@ const EXPORT_BATCH_START_BEFORE_MS = EXPORT_BATCH_BUDGET_MS - TRACKER_TIMEOUT_SE
  */
 @Injectable()
 export class TaskExportsService {
+  private readonly logger = new Logger(TaskExportsService.name);
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(TASK_EXPORT_LOCK_DB) private readonly lockDb: Database,
@@ -217,7 +220,27 @@ export class TaskExportsService {
     return results;
   }
 
-  /** Автосвязка не мешает остальным задачам и последующему опросу. */
+  /**
+   * Автосвязка не мешает остальным задачам и последующему опросу.
+   *
+   * **Построчный отказ связывания не портит итог.** `TRACKER_LINK_INVALID`
+   * — код строки, а не канала: он возникает при **успешном** HTTP-ответе —
+   * задача не в том пространстве, не в проекте или не на доске привязки,
+   * помечена в Weeek удалённой, — либо в локальных проверках (нечитаемая
+   * ссылка, конфликт уже связанной), как у выгрузки оба кода обмена
+   * описывают канал, а не строку. HTTP 404 от Weeek доезжает кодом
+   * `TRACKER_REJECTED` и в этот случай не попадает. Поднять построчный код
+   * в общий итог значило бы объявить неудачей всю синхронизацию, в которой
+   * зеркала опросились успешно (живой случай: `checked: 105, found: 103`
+   * при работающем опросе). Правда о строке видна человеку и без кода
+   * итога: клетка задачи показывает «Не связана с Weeek», фильтр по
+   * несвязанным находит такие строки, а кнопка «Связать с Weeek» даёт
+   * именованный отказ с тем же кодом. Поэтому отказ пишется в лог одной
+   * строкой — задача и код, без URL и чужих тел ответов, — и цикл
+   * продолжается. Коды канала и токена (`TRACKER_REJECTED`,
+   * `TRACKER_UNAVAILABLE`) накапливаются в итог как раньше: сломанный
+   * токен обязан оставаться видимым даже когда опрашивать нечего.
+   */
   async linkUnlinkedForProject(subject: RequestSubject, projectId: string): Promise<string | null> {
     const targets = await this.exports.listUnlinkedWithUrl(subject, projectId);
     let failureCode: string | null = null;
@@ -231,6 +254,12 @@ export class TaskExportsService {
         const response = cause instanceof HttpException ? cause.getResponse() : null;
         const code = response && typeof response === 'object' && 'code' in response
           && typeof response.code === 'string' ? response.code : codeOf(cause);
+
+        if (code === TRACKER_LINK_INVALID) {
+          this.logger.warn(`Автосвязка задачи ${target.taskId} не удалась: ${code}`);
+          continue;
+        }
+
         failureCode ??= code;
       }
     }
