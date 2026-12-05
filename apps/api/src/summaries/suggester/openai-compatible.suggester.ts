@@ -125,6 +125,15 @@ export class OpenAiCompatibleSuggester implements TaskSuggester {
    * и писать в журнал неудачу, которой не было. Отказом остаются два
    * других случая: ответ не разобрался вовсе и вывод, из которого после
    * чистки не выжило ничего, — о них и говорит дизайн 5.4.
+   *
+   * Строка без дословного основания доезжает в черновик как есть — то
+   * же состояние, что у строк, заведённых человеком: построчный
+   * недостаток — не отказ канала, черновик человек всё равно вычитывает
+   * перед подтверждением, а ронять всю разбивку из-за одной
+   * перефразированной цитаты значило бы вернуть кнопку, «которая не
+   * работает никогда» (см. комментарий валидатора). Системная инструкция
+   * по-прежнему просит основание у каждой задачи: снисходительность
+   * приёмки не отменяет просьбы.
    */
   async suggest(text: string, signal: AbortSignal): Promise<SuggestResult> {
     const body = await this.ask(text, signal);
@@ -132,10 +141,6 @@ export class OpenAiCompatibleSuggester implements TaskSuggester {
 
     if (!result.isParsed || (result.tasks.length === 0 && result.dropped > 0)) {
       throw this.failure('ответ не разобрался');
-    }
-
-    if (result.tasks.some((task) => !task.sourceQuote)) {
-      throw this.failure('в ответе нет привязки задач к исходному тексту');
     }
 
     return { tasks: result.tasks, dropped: result.dropped };
